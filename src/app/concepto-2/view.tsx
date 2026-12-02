@@ -2,8 +2,8 @@
 
 import Link from "next/link";
 import { togglePresentation } from "./presentation-action";
-import { useState } from "react";
-import { Home, ChartNoAxesColumn, Users, Grid2X2, Ellipsis } from "lucide-react";
+import { useRef, useState } from "react";
+import { Home, ChartNoAxesColumn, Users, Grid2X2, Ellipsis, X } from "lucide-react";
 import type { SalesView, LocationDay } from "@/lib/sales-view";
 import { phoenixSunday, shiftIsoDate } from "@/lib/dates";
 import type { LocationScope } from "@/lib/location";
@@ -14,6 +14,7 @@ const formatDate = (iso: string, locale: string) => new Intl.DateTimeFormat(loca
 const formatWeekday = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
 
 export function ConceptOwner({ view, presentation = false, initialLanguage = "es" }: { view: SalesView; presentation?: boolean; initialLanguage?: "es" | "en" }) {
+  const options = useRef<HTMLDialogElement>(null);
   const [language, setLanguage] = useState(initialLanguage);
   const locale = language === "en" ? "en-US" : "es-US";
   const dateLabel = (iso: string) => formatDate(iso, locale);
@@ -41,9 +42,16 @@ export function ConceptOwner({ view, presentation = false, initialLanguage = "es
       <div className={styles.toolbar}>
         <p className={styles.eyebrow}>CHILAKIL OWNER</p>
         {presentation && <span className={styles.demoBadge} role="status">{t("Demo · Datos ficticios", "Demo · Sample data")}</span>}
-        <details className={styles.options}>
-          <summary aria-label={t("Opciones", "Options")}><Ellipsis size={22}/></summary>
-          <div className={styles.optionsPanel}>
+        <button type="button" className={styles.optionsTrigger} aria-haspopup="dialog" aria-label={t("Opciones", "Options")} onClick={() => options.current?.showModal()}><Ellipsis size={22} aria-hidden="true" /></button>
+        <dialog ref={options} className={styles.optionsDrawer} aria-labelledby="owner-options-title" onClick={event => {
+          if (event.target === event.currentTarget) options.current?.close();
+        }}>
+          <div className={styles.drawerContent}>
+            <div className={styles.drawerHeader}>
+              <h2 id="owner-options-title">{t("Opciones", "Options")}</h2>
+              <button type="button" className={styles.optionsTrigger} aria-label={t("Cerrar opciones", "Close options")} onClick={() => options.current?.close()}><X size={22} aria-hidden="true" /></button>
+            </div>
+            <p className={styles.drawerLabel}>{t("Idioma", "Language")}</p>
             <div className={styles.language} role="group" aria-label={t("Idioma", "Language")}>
               <button type="button" aria-pressed={language === "es"} onClick={() => chooseLanguage("es")}>Español</button>
               <button type="button" aria-pressed={language === "en"} onClick={() => chooseLanguage("en")}>English</button>
@@ -51,7 +59,7 @@ export function ConceptOwner({ view, presentation = false, initialLanguage = "es
             <form action={togglePresentation}><button className={styles.presentation} type="submit">{presentation ? t("Salir del modo presentación", "Exit presentation mode") : t("Activar modo presentación", "Enable presentation mode")}</button></form>
             {presentation && <p>{t("Solo Inicio y Ventas disponibles en la demostración.", "Only Home and Sales are available in the demo.")}</p>}
           </div>
-        </details>
+        </dialog>
       </div>
       <h1>{screen === "home" ? t("Tu negocio, al día", "Your business at a glance") : title}</h1>
       <div className={styles.segment} role="group" aria-label={t("Local", "Location")}>
