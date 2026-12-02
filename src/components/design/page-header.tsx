@@ -17,6 +17,7 @@ export async function PageHeader({
   syncAction,
   actions,
   hideScopeNote = false,
+  hideScope = false,
   top,
   children,
 }: {
@@ -27,6 +28,8 @@ export async function PageHeader({
   syncAction?: ReactNode;
   actions?: ReactNode;
   hideScopeNote?: boolean;
+  /** Screens that are not about one location (Más) skip the selector. */
+  hideScope?: boolean;
   /** Replaces the title row (Inicio uses logo + greeting + bell). */
   top?: ReactNode;
   children?: ReactNode;
@@ -46,8 +49,8 @@ export async function PageHeader({
             {actions ? <div className="shrink-0">{actions}</div> : null}
           </div>
         ) : null}
-        <LocationSegmented value={scope} lang={lang} />
-        {hideScopeNote ? null : (
+        {hideScope ? null : <LocationSegmented value={scope} lang={lang} />}
+        {hideScope || hideScopeNote ? null : (
           <p className="-mt-2 text-xs text-panel-muted">
             {isCombinedScope(scope) ? t.combinedNote : t.singleNote}
           </p>

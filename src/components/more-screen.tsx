@@ -3,7 +3,7 @@ import { FaceIdOffer } from "@/components/face-id-offer";
 import { PageHeader } from "@/components/design/page-header";
 import { Body, ListCard, ListRow, SectionTitle } from "@/components/design/c2";
 import { LanguageSwitch, RefreshAppButton } from "@/components/more-controls";
-import { LOCATIONS, type LocationScope } from "@/lib/location";
+import type { LocationScope } from "@/lib/location";
 import { MODULES } from "@/lib/nav";
 import { dict, type Lang } from "@/lib/i18n";
 
@@ -41,7 +41,7 @@ export function MoreScreen({
 
   return (
     <>
-      <PageHeader title={t.title} scope={scope}>
+      <PageHeader title={t.title} scope={scope} hideScope>
         <div className="flex items-center gap-3 rounded-[22px] bg-panel-2 px-4 py-3">
           <span
             aria-hidden
@@ -52,7 +52,7 @@ export function MoreScreen({
           <div className="min-w-0">
             <p className="text-xs text-panel-muted">{t.owner}</p>
             <p className="truncate text-lg font-semibold leading-tight">{name}</p>
-            <p className="text-[13px] text-panel-soft">{scopeLine(scope, lang)}</p>
+            <p className="text-[13px] text-panel-soft">{t.bothLocations}</p>
           </div>
         </div>
       </PageHeader>
@@ -138,11 +138,4 @@ function initials(name: string): string {
   if (parts.length === 0) return "?";
   if (parts.length === 1) return parts[0].slice(0, 2).toUpperCase();
   return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
-}
-
-function scopeLine(scope: LocationScope, lang: Lang): string {
-  if (scope === "all") return dict(lang).more.scopeAll;
-  const place = LOCATIONS[scope];
-  if (lang === "en") return `${place.shortName} ${place.typeLabel.toLowerCase()}`;
-  return scope === "glendale" ? "Restaurante Glendale" : "Trailer Avondale";
 }

@@ -183,6 +183,7 @@ const es = {
     refreshing: "Actualizando…",
     signOut: "Cerrar sesión",
     scopeAll: "Restaurante Glendale · trailer Avondale",
+    bothLocations: "Glendale y Avondale",
     modules: {
       "/dashboard": "Inicio",
       "/sales": "Ventas",
@@ -390,6 +391,7 @@ const en: Dict = {
     refreshing: "Refreshing…",
     signOut: "Sign out",
     scopeAll: "Glendale restaurant · Avondale trailer",
+    bothLocations: "Glendale and Avondale",
     modules: {
       "/dashboard": "Home",
       "/sales": "Sales",
