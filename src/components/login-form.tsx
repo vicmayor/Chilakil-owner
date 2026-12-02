@@ -20,7 +20,6 @@ export function LoginForm({ action }: Props) {
           type="email"
           autoComplete="username"
           required
-          defaultValue="owner@chilakil.com"
           className="mt-1.5"
         />
       </label>

@@ -25,12 +25,6 @@ export default function LoginPage() {
           <span className="h-px flex-1 bg-line" />
         </div>
         <LoginForm action={loginAction} />
-        <p className="mt-8 text-xs leading-5 text-muted">
-          Local seed login is in <code className="font-medium text-ink">.env.example</code>
-          {" "}
-          (<span className="text-ink">owner@chilakil.com</span>). Do not ship that
-          password outside this machine.
-        </p>
       </div>
     </div>
   );
