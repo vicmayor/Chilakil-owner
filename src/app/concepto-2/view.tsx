@@ -2,7 +2,8 @@
 
 import Link from "next/link";
 import { togglePresentation } from "./presentation-action";
-import { useState } from "react";
+import { useState, useTransition } from "react";
+import { readCurrentTeamHours } from "./hours-action";
 import { Home, ChartNoAxesColumn, Users, Grid2X2, Ellipsis, X } from "lucide-react";
 import type { SalesView, LocationDay } from "@/lib/sales-view";
 import { phoenixSunday, shiftIsoDate } from "@/lib/dates";
@@ -37,6 +38,19 @@ export function ConceptOwner({ view, presentation = false, initialLanguage = "es
   const [selectedWeek, setSelectedWeek] = useState("");
   const [selectedScreen, setScreen] = useState<"home" | "sales" | "team">("home");
   const screen = presentation && selectedScreen === "team" ? "home" : selectedScreen;
+  const [checkedHours, setCheckedHours] = useState<Awaited<ReturnType<typeof readCurrentTeamHours>>>();
+  const [checkingHours, startHoursCheck] = useTransition();
+  const refreshHours = () => {
+    if (checkingHours) return;
+    startHoursCheck(async () => {
+      const result = await readCurrentTeamHours().catch(() => null);
+      setCheckedHours(result);
+    });
+  };
+  const openTeam = () => {
+    setScreen("team");
+    refreshHours();
+  };
   const [period, setPeriod] = useState<"day" | "week">("day");
   const ids = scope === "all" ? (["glendale", "avondale"] as const) : [scope];
   const start = phoenixSunday(view.today);
@@ -93,15 +107,23 @@ export function ConceptOwner({ view, presentation = false, initialLanguage = "es
     </header>
     <main className={styles.body}>
       {screen === "team" && !presentation ? (() => {
-        const week = hours?.periods.find(week => week.start === selectedWeek) ?? hours?.periods[0];
+        const savedPeriods = hours?.periods ?? [];
+        const weeks = checkedHours
+          ? [checkedHours.period, ...savedPeriods.filter(item => item.start !== checkedHours.period.start)]
+          : savedPeriods;
+        const week = weeks.find(item => item.start === selectedWeek) ?? weeks[0];
+        const checkedAt = week && checkedHours?.period.start === week.start ? checkedHours.checkedAt : null;
         return <>
-          {(!hours || hours.stale) && <p className={styles.card} role="status">{hours ? t("La última sincronización falló. Se muestran los últimos datos guardados.", "The latest sync failed. Showing the last saved data.") : t("No se pudieron cargar las horas.", "Could not load team hours.")}</p>}
-          {hours && <section className={styles.card}>
+          {checkedHours === null && !checkingHours && <p className={styles.card} role="status">{t("No se pudo consultar Chilakil Team. Se muestran las horas guardadas disponibles.", "Could not reach Chilakil Team. Showing any saved hours.")}</p>}
+          {checkedHours === undefined && !checkingHours && (!hours || hours.stale) && <p className={styles.card} role="status">{hours ? t("La última sincronización falló. Se muestran los últimos datos guardados.", "The latest sync failed. Showing the last saved data.") : t("No se pudieron cargar las horas.", "Could not load team hours.")}</p>}
+          <section className={styles.card}>
             {week ? <label>{t("Semana de nómina", "Pay week")}<select className={styles.weekSelect} value={week.start} onChange={event => setSelectedWeek(event.target.value)}>
-              {hours.periods.map(item => <option key={item.start} value={item.start}>{dateLabel(item.start)} – {dateLabel(item.end)}, {item.end.slice(0, 4)}</option>)}
+              {weeks.map(item => <option key={item.start} value={item.start}>{dateLabel(item.start)} – {dateLabel(item.end)}, {item.end.slice(0, 4)}</option>)}
             </select></label> : <p>{t("Todavía no hay semanas sincronizadas.", "No weeks have synced yet.")}</p>}
-            {hours.latestSyncedAt && <p className={styles.muted}>{t("Última sincronización", "Last sync")}: {new Intl.DateTimeFormat(locale, { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" }).format(new Date(hours.latestSyncedAt))}</p>}
-          </section>}
+            {checkedAt && <p className={styles.muted}>{t("Consultado en Team", "Checked in Team")}: {new Intl.DateTimeFormat(locale, { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" }).format(new Date(checkedAt))}</p>}
+            {!checkedAt && hours?.latestSyncedAt && <p className={styles.muted}>{t("Última sincronización", "Last sync")}: {new Intl.DateTimeFormat(locale, { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" }).format(new Date(hours.latestSyncedAt))}</p>}
+            <button type="button" className={styles.action} onClick={refreshHours} disabled={checkingHours}>{checkingHours ? t("Consultando Team…", "Checking Team…") : t("Actualizar semana actual", "Refresh current week")}</button>
+          </section>
           {week && ids.map(id => {
             const block = week.locations.find(location => location.id === id);
             const formatHours = (value: number) => new Intl.NumberFormat(locale, { maximumFractionDigits: 2 }).format(value);
@@ -118,7 +140,7 @@ export function ConceptOwner({ view, presentation = false, initialLanguage = "es
         </>;
       })() : <>
       {screen === "home" ? <>
-        <section className={styles.card}><h2>{t("Ventas vs. nómina", "Sales vs. payroll")}</h2><p>{t("Comparación pendiente", "Comparison pending")}</p><p className={styles.muted}>{t("Falta vincular el costo completo de nómina al mismo periodo de ventas.", "Full payroll costs still need to be linked to the same sales period.")}</p>{!presentation && <button type="button" className={styles.action} onClick={() => setScreen("team")}>{t("Consultar horas de Team", "View Team hours")}</button>}</section>
+        <section className={styles.card}><h2>{t("Ventas vs. nómina", "Sales vs. payroll")}</h2><p>{t("Comparación pendiente", "Comparison pending")}</p><p className={styles.muted}>{t("Falta vincular el costo completo de nómina al mismo periodo de ventas.", "Full payroll costs still need to be linked to the same sales period.")}</p>{!presentation && <button type="button" className={styles.action} onClick={openTeam}>{t("Consultar horas de Team", "View Team hours")}</button>}</section>
         {ids.map(id => {
           const index = view.scopeIds.indexOf(id);
           const recent = view.last7.map(row => ({ date: row.date, value: view.history.find(h => h.date === row.date)?.days[index]?.netSales ?? null }));
@@ -142,7 +164,7 @@ export function ConceptOwner({ view, presentation = false, initialLanguage = "es
       {view.anySample && <p className={styles.footnote}>{t("El historial contiene datos de ejemplo.", "History includes sample data.")}</p>}
       </>}
     </main>
-    <nav className={styles.nav} aria-label={t("Secciones de Owner", "Owner sections")}><button aria-current={screen === "home" ? "page" : undefined} onClick={() => setScreen("home")}><Home size={20}/>{t("Inicio", "Home")}</button><button aria-current={screen === "sales" ? "page" : undefined} onClick={() => setScreen("sales")}><ChartNoAxesColumn size={20}/>{t("Ventas", "Sales")}</button>{presentation ? <><button disabled title={t("Próximamente en la demostración", "Coming soon in the demo")}><Users size={20}/>{t("Equipo", "Team")}</button><button disabled title={t("Próximamente en la demostración", "Coming soon in the demo")}><Grid2X2 size={20}/>{t("Más", "More")}</button></> : <><button type="button" aria-current={screen === "team" ? "page" : undefined} onClick={() => setScreen("team")}><Users size={20}/>{t("Equipo", "Team")}</button><Link href="/more"><Grid2X2 size={20}/>{t("Más", "More")}</Link></>}</nav>
+    <nav className={styles.nav} aria-label={t("Secciones de Owner", "Owner sections")}><button aria-current={screen === "home" ? "page" : undefined} onClick={() => setScreen("home")}><Home size={20}/>{t("Inicio", "Home")}</button><button aria-current={screen === "sales" ? "page" : undefined} onClick={() => setScreen("sales")}><ChartNoAxesColumn size={20}/>{t("Ventas", "Sales")}</button>{presentation ? <><button disabled title={t("Próximamente en la demostración", "Coming soon in the demo")}><Users size={20}/>{t("Equipo", "Team")}</button><button disabled title={t("Próximamente en la demostración", "Coming soon in the demo")}><Grid2X2 size={20}/>{t("Más", "More")}</button></> : <><button type="button" aria-current={screen === "team" ? "page" : undefined} onClick={openTeam}><Users size={20}/>{t("Equipo", "Team")}</button><Link href="/more"><Grid2X2 size={20}/>{t("Más", "More")}</Link></>}</nav>
   </div>;
 }
 
