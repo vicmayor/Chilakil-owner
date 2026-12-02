@@ -205,6 +205,9 @@ export function change(current: number, previous: number): number | null {
   return (current - previous) / previous;
 }
 
+/** Labor target for "Ventas vs. nómina": 30% of net sales for Glendale, Avondale and Todos. */
+export const LABOR_TARGET = 0.3;
+
 /** Labor as a share of net sales. Null when there are no sales or no payroll. */
 export function laborShare(labor: number, net: number): number | null {
   if (!(net > 0) || !(labor > 0)) return null;

@@ -6,7 +6,8 @@ import { getAlerts, getDashboardData } from "@/lib/metrics";
 import { getSalesRecords } from "@/lib/sales";
 import { loadEmployeeHoursView } from "@/lib/employee-hours";
 import { loadInventoryWatch } from "@/lib/team-inventory-load";
-import { buildHomeSales, laborShare } from "@/lib/owner-views";
+import { buildHomeSales, LABOR_TARGET, laborShare } from "@/lib/owner-views";
+import { localizeAlert } from "@/lib/alert-i18n";
 import { buildTeamNow } from "@/lib/team-now";
 import { phoenixToday, shiftIsoDate, BUSINESS_TZ } from "@/lib/dates";
 import { money, moneyExact, pct } from "@/lib/format";
@@ -85,8 +86,7 @@ export default async function DashboardPage() {
   const day = home.day;
 
   const labor = ops.locations.reduce((sum, m) => sum + m.labor, 0);
-  const targets = ops.locations.map((m) => m.targetLaborPct).filter((v) => v > 0);
-  const laborTarget = targets.length ? targets.reduce((a, b) => a + b, 0) / targets.length : 0.3;
+  const laborTarget = LABOR_TARGET;
   const share = day ? laborShare(labor, day.net) : null;
   const over = share != null && share > laborTarget;
 
@@ -111,11 +111,11 @@ export default async function DashboardPage() {
       note: t.stock.note(row.out, row.low),
       href: "/inventory",
     })),
-    ...alerts.map((alert) => ({
+    ...alerts.map((alert) => ({ alert, text: localizeAlert(lang, alert) })).map(({ alert, text }) => ({
       key: alert.id,
       color: SEVERITY_COLOR[alert.severity] ?? "#D99A00",
-      title: alert.title,
-      note: `${LOCATIONS[alert.locationId as LocationId]?.shortName ?? alert.locationId} · ${alert.body}`,
+      title: text.title,
+      note: `${LOCATIONS[alert.locationId as LocationId]?.shortName ?? alert.locationId} · ${text.body}`,
       href: alert.href ?? undefined,
     })),
   ];
