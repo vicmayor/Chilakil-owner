@@ -1,4 +1,5 @@
 import { loadEmployeeHoursView } from "@/lib/employee-hours";
+import { FoodCostPreview } from "./food-cost-preview";
 import { cookies } from "next/headers";
 import { presentationSales } from "@/lib/presentation-data";
 import { Geist } from "next/font/google";
@@ -10,10 +11,13 @@ const geist = Geist({ subsets: ["latin"] });
 export const dynamic = "force-dynamic";
 export const metadata = { title: "Concepto 2 · Vista previa", robots: { index: false, follow: false } };
 
-export default async function ConceptPage() {
+export default async function ConceptPage({ searchParams }: PageProps<"/concepto-2">) {
   await requireSession();
   const presentation = (await cookies()).get("chilakil-presentation")?.value === "1";
   const language = (await cookies()).get("chilakil-language")?.value === "en" ? "en" : "es";
+  if ((await searchParams).vista === "food-cost") {
+    return <div className={geist.className}><FoodCostPreview language={language} /></div>;
+  }
   const [view, hours] = presentation
     ? [presentationSales(), null] as const
     : await Promise.all([

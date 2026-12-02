@@ -141,6 +141,7 @@ export function ConceptOwner({ view, presentation = false, initialLanguage = "es
       })() : <>
       {screen === "home" ? <>
         <section className={styles.card}><h2>{t("Ventas vs. nómina", "Sales vs. payroll")}</h2><p>{t("Comparación pendiente", "Comparison pending")}</p><p className={styles.muted}>{t("Falta vincular el costo completo de nómina al mismo periodo de ventas.", "Full payroll costs still need to be linked to the same sales period.")}</p>{!presentation && <button type="button" className={styles.action} onClick={openTeam}>{t("Consultar horas de Team", "View Team hours")}</button>}</section>
+        <section className={styles.card}><h2>Food Cost</h2><p className={styles.muted}>{t("Recetas, prueba de precios y punto de equilibrio con datos ficticios.", "Recipes, price simulator and break-even with sample data.")}</p><Link className={styles.action} href="/concepto-2?vista=food-cost" prefetch={false}>{t("Abrir demo de Food Cost", "Open Food Cost demo")}</Link></section>
         {ids.map(id => {
           const index = view.scopeIds.indexOf(id);
           const recent = view.last7.map(row => ({ date: row.date, value: view.history.find(h => h.date === row.date)?.days[index]?.netSales ?? null }));
