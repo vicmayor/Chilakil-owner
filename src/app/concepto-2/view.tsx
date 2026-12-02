@@ -2,7 +2,7 @@
 
 import Link from "next/link";
 import { togglePresentation } from "./presentation-action";
-import { useRef, useState } from "react";
+import { useState } from "react";
 import { Home, ChartNoAxesColumn, Users, Grid2X2, Ellipsis, X } from "lucide-react";
 import type { SalesView, LocationDay } from "@/lib/sales-view";
 import { phoenixSunday, shiftIsoDate } from "@/lib/dates";
@@ -14,7 +14,7 @@ const formatDate = (iso: string, locale: string) => new Intl.DateTimeFormat(loca
 const formatWeekday = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
 
 export function ConceptOwner({ view, presentation = false, initialLanguage = "es" }: { view: SalesView; presentation?: boolean; initialLanguage?: "es" | "en" }) {
-  const options = useRef<HTMLDialogElement>(null);
+  const [optionsOpen, setOptionsOpen] = useState(false);
   const [language, setLanguage] = useState(initialLanguage);
   const locale = language === "en" ? "en-US" : "es-US";
   const dateLabel = (iso: string) => formatDate(iso, locale);
@@ -39,28 +39,22 @@ export function ConceptOwner({ view, presentation = false, initialLanguage = "es
   return <div className={styles.root} lang={language}>
     <div className={styles.preview}>{t("Concepto 2 · Vista previa", "Concept 2 · Preview")} {!presentation && <Link href="/dashboard">{t("Volver a Owner", "Back to Owner")}</Link>}</div>
     <header className={styles.header}>
-      <div className={styles.toolbar}>
-        <p className={styles.eyebrow}>CHILAKIL OWNER</p>
-        {presentation && <span className={styles.demoBadge} role="status">{t("Demo · Datos ficticios", "Demo · Sample data")}</span>}
-        <button type="button" className={styles.optionsTrigger} aria-haspopup="dialog" aria-label={t("Opciones", "Options")} onClick={() => options.current?.showModal()}><Ellipsis size={22} aria-hidden="true" /></button>
-        <dialog ref={options} className={styles.optionsDrawer} aria-labelledby="owner-options-title" onClick={event => {
-          if (event.target === event.currentTarget) options.current?.close();
-        }}>
-          <div className={styles.drawerContent}>
-            <div className={styles.drawerHeader}>
-              <h2 id="owner-options-title">{t("Opciones", "Options")}</h2>
-              <button type="button" className={styles.optionsTrigger} aria-label={t("Cerrar opciones", "Close options")} onClick={() => options.current?.close()}><X size={22} aria-hidden="true" /></button>
-            </div>
-            <p className={styles.drawerLabel}>{t("Idioma", "Language")}</p>
-            <div className={styles.language} role="group" aria-label={t("Idioma", "Language")}>
-              <button type="button" aria-pressed={language === "es"} onClick={() => chooseLanguage("es")}>Español</button>
-              <button type="button" aria-pressed={language === "en"} onClick={() => chooseLanguage("en")}>English</button>
-            </div>
-            <form action={togglePresentation}><button className={styles.presentation} type="submit">{presentation ? t("Salir del modo presentación", "Exit presentation mode") : t("Activar modo presentación", "Enable presentation mode")}</button></form>
-            {presentation && <p>{t("Solo Inicio y Ventas disponibles en la demostración.", "Only Home and Sales are available in the demo.")}</p>}
-          </div>
-        </dialog>
+      <div className={styles.toolbar} onKeyDown={event => {
+        if (event.key === "Escape" && optionsOpen) {
+          setOptionsOpen(false);
+          event.currentTarget.querySelector<HTMLButtonElement>("#owner-options-trigger")?.focus();
+        }
+      }}>
+        {!optionsOpen && <p className={styles.eyebrow}>CHILAKIL OWNER</p>}
+        {!optionsOpen && presentation && <span className={styles.demoBadge} role="status">{t("Demo · Datos ficticios", "Demo · Sample data")}</span>}
+        <div className={styles.quickOptions} id="owner-quick-options" hidden={!optionsOpen} role="group" aria-label={t("Opciones", "Options")}>
+          <button type="button" aria-pressed={language === "es"} onClick={() => chooseLanguage("es")}>Español</button>
+          <button type="button" aria-pressed={language === "en"} onClick={() => chooseLanguage("en")}>English</button>
+          <form action={togglePresentation}><button type="submit" aria-pressed={presentation} aria-label={presentation ? t("Salir del modo presentación", "Exit presentation mode") : t("Activar modo presentación", "Enable presentation mode")}>Demo</button></form>
+        </div>
+        <button id="owner-options-trigger" type="button" className={styles.optionsTrigger} aria-expanded={optionsOpen} aria-controls="owner-quick-options" aria-label={optionsOpen ? t("Cerrar opciones", "Close options") : t("Opciones", "Options")} onClick={() => setOptionsOpen(open => !open)}>{optionsOpen ? <X size={22} aria-hidden="true" /> : <Ellipsis size={22} aria-hidden="true" />}</button>
       </div>
+      {optionsOpen && presentation && <p className={styles.demoBadge} role="status">{t("Demo · Datos ficticios", "Demo · Sample data")}</p>}
       <h1>{screen === "home" ? t("Tu negocio, al día", "Your business at a glance") : title}</h1>
       <div className={styles.segment} role="group" aria-label={t("Local", "Location")}>
         {(["glendale", "avondale", "all"] as const).map(id => <button key={id} aria-pressed={scope === id} onClick={() => setScope(id)}>{id === "all" ? t("Todos", "All") : id === "glendale" ? "Glendale" : "Avondale"}</button>)}
