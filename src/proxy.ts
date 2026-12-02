@@ -28,6 +28,19 @@ export async function proxy(request: NextRequest) {
     return NextResponse.redirect(url);
   }
 
+  // Presentation mode never navigates into existing real-data screens or APIs.
+  if (session && request.cookies.get("chilakil-presentation")?.value === "1") {
+    if (pathname.startsWith("/api/")) {
+      return NextResponse.json({ error: "Presentation mode: exit to use live actions." }, { status: 403 });
+    }
+    if (pathname !== "/concepto-2") {
+      if (request.method !== "GET" && request.method !== "HEAD") {
+        return NextResponse.json({ error: "Presentation mode is read-only." }, { status: 403 });
+      }
+      return NextResponse.redirect(new URL("/concepto-2", request.url));
+    }
+  }
+
   if (session && pathname === "/login") {
     return NextResponse.redirect(new URL("/dashboard", request.url));
   }

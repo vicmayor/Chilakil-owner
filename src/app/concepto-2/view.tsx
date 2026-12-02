@@ -1,6 +1,7 @@
 "use client";
 
 import Link from "next/link";
+import { togglePresentation } from "./presentation-action";
 import { useState } from "react";
 import { Home, ChartNoAxesColumn, Users, Grid2X2 } from "lucide-react";
 import type { SalesView, LocationDay } from "@/lib/sales-view";
@@ -12,7 +13,7 @@ const money = (n: number | null | undefined) => n == null ? "—" : new Intl.Num
 const dateLabel = (iso: string) => new Intl.DateTimeFormat("es-US", { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
 const weekday = (iso: string) => new Intl.DateTimeFormat("es-US", { weekday: "short", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
 
-export function ConceptOwner({ view }: { view: SalesView }) {
+export function ConceptOwner({ view, presentation = false }: { view: SalesView; presentation?: boolean }) {
   const [scope, setScope] = useState<LocationScope>("glendale");
   const [screen, setScreen] = useState<"home" | "sales">("home");
   const [period, setPeriod] = useState<"day" | "week">("day");
@@ -26,8 +27,10 @@ export function ConceptOwner({ view }: { view: SalesView }) {
   const title = screen === "home" ? "Inicio" : "Ventas";
 
   return <div className={styles.root} lang="es">
-    <div className={styles.preview}>Concepto 2 · Vista previa <Link href="/dashboard">Volver a Owner</Link></div>
+    <div className={styles.preview}>Concepto 2 · Vista previa {!presentation && <Link href="/dashboard">Volver a Owner</Link>}</div>
     <header className={styles.header}>
+      <form action={togglePresentation}><button className={styles.presentation} type="submit">{presentation ? "Salir del modo presentación" : "Activar modo presentación"}</button></form>
+      {presentation && <p className={styles.demoNotice} role="status">Modo presentación · Datos ficticios. Inicio y Ventas disponibles; las demás secciones permanecen bloqueadas.</p>}
       <p className={styles.eyebrow}>CHILAKIL OWNER</p>
       <h1>{screen === "home" ? "Tu negocio, al día" : title}</h1>
       <div className={styles.segment} role="group" aria-label="Local">
@@ -54,7 +57,7 @@ export function ConceptOwner({ view }: { view: SalesView }) {
     </header>
     <main className={styles.body}>
       {screen === "home" ? <>
-        <section className={styles.card}><h2>Ventas vs. nómina</h2><p>Comparación pendiente</p><p className={styles.muted}>Falta vincular el costo completo de nómina al mismo periodo de ventas.</p><Link className={styles.action} href="/employees">Consultar horas de Team</Link></section>
+        <section className={styles.card}><h2>Ventas vs. nómina</h2><p>Comparación pendiente</p><p className={styles.muted}>Falta vincular el costo completo de nómina al mismo periodo de ventas.</p>{!presentation && <Link className={styles.action} href="/employees">Consultar horas de Team</Link>}</section>
         {ids.map(id => {
           const index = view.scopeIds.indexOf(id);
           const recent = view.last7.map(row => ({ date: row.date, value: view.history.find(h => h.date === row.date)?.days[index]?.netSales ?? null }));
@@ -74,10 +77,10 @@ export function ConceptOwner({ view }: { view: SalesView }) {
         const channels = [["En local", day?.inStoreGross, day?.inStoreOrders],["DoorDash", day?.doorDashGross, day?.doorDashOrders],["Uber Eats", day?.uberEatsGross, day?.uberEatsOrders],["Grubhub", day?.grubhubGross, day?.grubhubOrders]] as const;
         return <section className={styles.card} key={id}><h2>Por canal · {id === "glendale" ? "Glendale" : "Avondale"}</h2><p className={styles.muted}>Ventas brutas · {activeDate ? dateLabel(activeDate) : "sin fecha"}</p>{day?.sample && <p>Datos de ejemplo</p>}{channels.map(([label,value,count]) => <div className={styles.line} key={label}><span>{label}<small>{count == null ? "Pedidos no reportados" : `${count} pedidos`}</small></span><strong>{money(value)}</strong></div>)}</section>;
       })}
-      <p className={styles.footnote}>{view.latestImportAt ? `Última importación: ${new Intl.DateTimeFormat("es-US", { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" }).format(new Date(view.latestImportAt))}` : "No hay importaciones registradas."} · Hora de Arizona. Los guiones indican datos pendientes.</p>
+      <p className={styles.footnote}>{presentation ? "Datos ficticios para demostración" : view.latestImportAt ? `Última importación: ${new Intl.DateTimeFormat("es-US", { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" }).format(new Date(view.latestImportAt))}` : "No hay importaciones registradas."} · Hora de Arizona. Los guiones indican datos pendientes.</p>
       {view.anySample && <p className={styles.footnote}>El historial contiene datos de ejemplo.</p>}
     </main>
-    <nav className={styles.nav} aria-label="Secciones de Owner"><button aria-current={screen === "home" ? "page" : undefined} onClick={() => setScreen("home")}><Home size={20}/>Inicio</button><button aria-current={screen === "sales" ? "page" : undefined} onClick={() => setScreen("sales")}><ChartNoAxesColumn size={20}/>Ventas</button><Link href="/employees"><Users size={20}/>Equipo</Link><Link href="/more"><Grid2X2 size={20}/>Más</Link></nav>
+    <nav className={styles.nav} aria-label="Secciones de Owner"><button aria-current={screen === "home" ? "page" : undefined} onClick={() => setScreen("home")}><Home size={20}/>Inicio</button><button aria-current={screen === "sales" ? "page" : undefined} onClick={() => setScreen("sales")}><ChartNoAxesColumn size={20}/>Ventas</button>{presentation ? <><button disabled title="Próximamente en la demostración"><Users size={20}/>Equipo</button><button disabled title="Próximamente en la demostración"><Grid2X2 size={20}/>Más</button></> : <><Link href="/employees"><Users size={20}/>Equipo</Link><Link href="/more"><Grid2X2 size={20}/>Más</Link></>}</nav>
   </div>;
 }
 
