@@ -35,7 +35,7 @@ export async function loginAction(_prev: { error?: string } | undefined, formDat
     role: user.role,
   });
   await setSessionCookie(token);
-  redirect("/dashboard");
+  redirect(formData.get("from") === "/concepto-2" ? "/concepto-2" : "/dashboard");
 }
 
 export async function logoutAction() {

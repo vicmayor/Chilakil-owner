@@ -5,7 +5,7 @@ import { useRouter } from "next/navigation";
 import { ScanFace } from "lucide-react";
 import { startAuthentication } from "@simplewebauthn/browser";
 
-export function FaceIdSignIn() {
+export function FaceIdSignIn({ preview = false }: { preview?: boolean } = {}) {
   const router = useRouter();
   const [pending, setPending] = useState(false);
   const [error, setError] = useState<string | null>(null);
@@ -33,7 +33,7 @@ export function FaceIdSignIn() {
       if (!verifyResponse.ok) {
         throw new Error(verified.error ?? "Face ID did not match.");
       }
-      router.push("/dashboard");
+      router.push(preview ? "/concepto-2" : "/dashboard");
       router.refresh();
     } catch (caught) {
       setError(faceIdError(caught));
