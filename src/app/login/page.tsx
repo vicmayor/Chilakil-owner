@@ -5,7 +5,8 @@ import { LoginForm } from "@/components/login-form";
 
 export const metadata = { title: "Sign in" };
 
-export default function LoginPage() {
+export default async function LoginPage({ searchParams }: { searchParams: Promise<{ from?: string | string[] }> }) {
+  const preview = (await searchParams).from === "/concepto-2";
   return (
     <div className="flex min-h-dvh flex-col bg-paper px-5 pb-[max(1.5rem,env(safe-area-inset-bottom))] pt-[max(2.5rem,env(safe-area-inset-top))]">
       <div className="mx-auto flex w-full max-w-md flex-1 flex-col justify-center">
@@ -18,13 +19,13 @@ export default function LoginPage() {
           Glendale restaurant and Avondale trailer stay on separate books. Sign
           in to see today.
         </p>
-        <FaceIdSignIn />
+        <FaceIdSignIn preview={preview} />
         <div className="mt-6 flex items-center gap-3 text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
           <span className="h-px flex-1 bg-line" />
           or password
           <span className="h-px flex-1 bg-line" />
         </div>
-        <LoginForm action={loginAction} />
+        <LoginForm action={loginAction} preview={preview} />
         <p className="mt-8 text-xs leading-5 text-muted">
           Local seed login is in <code className="font-medium text-ink">.env.example</code>
           {" "}
