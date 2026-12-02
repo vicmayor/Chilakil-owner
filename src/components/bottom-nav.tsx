@@ -2,24 +2,17 @@
 
 import Link from "next/link";
 import { usePathname } from "next/navigation";
-import { useEffect, useState } from "react";
-import { ClipboardList, Grid2X2, Home, MessageSquare, RefreshCw, Sparkles } from "lucide-react";
-import { hrefWithoutRefreshParam, REFRESH_NAV_LABEL, refreshInstalledApp } from "@/lib/refresh-app";
+import { useEffect } from "react";
+import { BarChart3, Ellipsis, Home, Users } from "lucide-react";
+import { hrefWithoutRefreshParam } from "@/lib/refresh-app";
+import { dict, type Lang } from "@/lib/i18n";
 
-const TABS = [
-  { href: "/dashboard", label: "Home", icon: Home },
-  { href: "/sales", label: "Sales", icon: ClipboardList },
-  { href: "/messages", label: "Inbox", icon: MessageSquare },
-  { href: "/assistant", label: "Ask", icon: Sparkles },
-  { href: "/more", label: "More", icon: Grid2X2 },
-];
+const PRIMARY = ["/dashboard", "/sales", "/employees"] as const;
 
-const itemClass =
-  "relative flex min-h-14 min-w-0 w-full flex-col items-center justify-center gap-0.5 rounded-2xl px-0.5 text-[9px] font-bold leading-none tracking-tight min-[360px]:text-[10px] min-[390px]:text-[11px]";
-
-export function BottomNav({ inboxCount = 0 }: { inboxCount?: number }) {
+/** Floating pill bar. Active tab: black with yellow text. Sits 22px + safe area from the bottom. */
+export function BottomNav({ inboxCount = 0, lang = "es" }: { inboxCount?: number; lang?: Lang }) {
   const pathname = usePathname();
-  const [refreshing, setRefreshing] = useState(false);
+  const t = dict(lang).nav;
 
   useEffect(() => {
     const next = hrefWithoutRefreshParam(window.location.href);
@@ -27,64 +20,60 @@ export function BottomNav({ inboxCount = 0 }: { inboxCount?: number }) {
     window.history.replaceState(window.history.state, "", next);
   }, []);
 
-  async function onRefresh() {
-    if (refreshing) return;
-    setRefreshing(true);
-    try {
-      await refreshInstalledApp();
-    } catch {
-      window.location.reload();
-    }
-  }
+  const tabs = [
+    { href: "/dashboard", label: t.home, icon: Home },
+    { href: "/sales", label: t.sales, icon: BarChart3 },
+    { href: "/employees", label: t.team, icon: Users },
+    { href: "/more", label: t.more, icon: Ellipsis },
+  ];
+
+  const isActive = (href: string) =>
+    href === "/more"
+      ? !PRIMARY.some((h) => pathname === h || pathname.startsWith(`${h}/`))
+      : pathname === href || pathname.startsWith(`${href}/`);
 
   return (
-    <nav
-      className="fixed inset-x-0 bottom-0 z-40 px-3"
-      style={{ paddingBottom: "max(0.55rem, env(safe-area-inset-bottom))" }}
-    >
-      <ul className="mx-auto grid max-w-lg grid-cols-6 gap-0.5 rounded-[1.65rem] border border-line bg-card p-1 shadow-[0_18px_50px_-18px_rgba(0,0,0,0.55)]">
-        {TABS.map((tab) => {
-          const active =
-            tab.href === "/more"
-              ? pathname === "/more" ||
-                ![
-                  "/dashboard",
-                  "/sales",
-                  "/messages",
-                  "/assistant",
-                ].some((h) => pathname === h || pathname.startsWith(`${h}/`))
-              : pathname === tab.href || pathname.startsWith(`${tab.href}/`);
-          const Icon = tab.icon;
-          return (
-            <li key={tab.href} className="min-w-0">
-              <Link href={tab.href} className={`${itemClass} ${active ? "bg-chile text-ink" : "text-muted"}`}>
-                <Icon size={20} strokeWidth={active ? 2.5 : 1.8} className="shrink-0" />
-                {tab.href === "/messages" && inboxCount > 0 ? (
-                  <span className="absolute right-0.5 top-1 min-w-4 rounded-full bg-ink px-1 text-[10px] font-bold leading-4 text-chile">
-                    {inboxCount}
-                  </span>
-                ) : null}
-                <span className="max-w-full truncate">{tab.label}</span>
-              </Link>
-            </li>
-          );
-        })}
-        <li className="min-w-0">
-          <button
-            type="button"
-            onClick={onRefresh}
-            disabled={refreshing}
-            aria-busy={refreshing}
-            aria-label={REFRESH_NAV_LABEL}
-            className={`${itemClass} ${refreshing ? "bg-chile text-ink" : "text-muted"}`}
-          >
-            <span className={`inline-flex shrink-0 items-center justify-center ${refreshing ? "animate-spin" : ""}`}>
-              <RefreshCw size={20} strokeWidth={refreshing ? 2.5 : 1.8} aria-hidden />
-            </span>
-            <span className="max-w-full truncate">{REFRESH_NAV_LABEL}</span>
-          </button>
-        </li>
-      </ul>
-    </nav>
+    <>
+      <div
+        aria-hidden
+        className="pointer-events-none fixed inset-x-0 bottom-0 z-30"
+        style={{
+          height: "calc(116px + env(safe-area-inset-bottom))",
+          background: "linear-gradient(rgba(242,242,242,0), #F2F2F2 55%)",
+        }}
+      />
+      <nav
+        aria-label={t.sections}
+        className="fixed inset-x-0 z-40 flex justify-center px-4"
+        style={{ bottom: "calc(22px + env(safe-area-inset-bottom))" }}
+      >
+        <ul className="c2-nav-in flex gap-1 rounded-full bg-card p-1.5 shadow-[0_8px_24px_-10px_rgba(0,0,0,0.35)]">
+          {tabs.map((tab) => {
+            const active = isActive(tab.href);
+            const Icon = tab.icon;
+            const badge = tab.href === "/more" && inboxCount > 0 && !active;
+            return (
+              <li key={tab.href}>
+                <Link
+                  href={tab.href}
+                  aria-current={active ? "page" : undefined}
+                  className={
+                    active
+                      ? "c2-tap flex min-h-12 items-center gap-2 rounded-full bg-ink px-[18px] text-sm font-semibold text-chile"
+                      : "c2-tap relative flex min-h-12 min-w-[60px] flex-col items-center justify-center gap-px rounded-full px-2 text-[11px] font-medium text-muted"
+                  }
+                >
+                  <Icon size={20} strokeWidth={active ? 2 : 1.8} aria-hidden />
+                  {tab.label}
+                  {badge ? (
+                    <span className="absolute right-3 top-1.5 h-2 w-2 rounded-full bg-chile ring-2 ring-card" aria-hidden />
+                  ) : null}
+                </Link>
+              </li>
+            );
+          })}
+        </ul>
+      </nav>
+    </>
   );
 }

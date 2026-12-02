@@ -1,50 +1,60 @@
 import type { ReactNode } from "react";
-import Image from "next/image";
-import { COMBINED_BANNER, isCombinedScope, type LocationScope } from "@/lib/location";
+import { isCombinedScope, type LocationScope } from "@/lib/location";
+import { dict } from "@/lib/i18n";
+import { getLang } from "@/lib/lang";
 import { LocationSegmented } from "@/components/design/location-segmented";
 import { SyncStatus } from "@/components/design/sync-status";
 
-export function PageHeader({
+/**
+ * Concepto 2 panel: black #141414, 36px bottom radius, title, location pill.
+ * Pages that need a hero (Inicio, Ventas, Equipo) pass it as children.
+ */
+export async function PageHeader({
   title,
   subtitle,
   scope,
   syncLabel,
   syncAction,
+  actions,
+  hideScopeNote = false,
+  top,
   children,
 }: {
-  title: string;
+  title?: ReactNode;
   subtitle?: string;
   scope: LocationScope;
   syncLabel?: string;
   syncAction?: ReactNode;
+  actions?: ReactNode;
+  hideScopeNote?: boolean;
+  /** Replaces the title row (Inicio uses logo + greeting + bell). */
+  top?: ReactNode;
   children?: ReactNode;
 }) {
+  const lang = await getLang();
+  const t = dict(lang).scope;
   return (
-    <header className="bg-chile px-4 pb-5 pt-[max(0.85rem,env(safe-area-inset-top))] text-ink md:px-6">
-      <div className="flex items-center gap-2.5">
-        <span className="rounded-2xl bg-white p-0.5 ring-2 ring-ink">
-          <Image src="/icon-192.png" alt="" width={36} height={36} className="h-9 w-9 rounded-[0.85rem]" />
-        </span>
-        <p className="text-[11px] font-bold uppercase tracking-[0.22em]">Chilakil / Owner</p>
+    <header className="c2-panel rounded-b-[36px] bg-panel px-5 pb-[22px] pt-[max(1.25rem,calc(env(safe-area-inset-top)+0.75rem))] text-white md:px-8">
+      <div className="mx-auto flex w-full max-w-5xl flex-col gap-[18px]">
+        {top}
+        {title ? (
+          <div className="flex items-center justify-between gap-3">
+            <div className="min-w-0">
+              <h1 className="text-[30px] font-semibold leading-tight tracking-[-0.02em]">{title}</h1>
+              {subtitle ? <p className="mt-0.5 text-sm text-panel-muted">{subtitle}</p> : null}
+            </div>
+            {actions ? <div className="shrink-0">{actions}</div> : null}
+          </div>
+        ) : null}
+        <LocationSegmented value={scope} lang={lang} />
+        {hideScopeNote ? null : (
+          <p className="-mt-2 text-xs text-panel-muted">
+            {isCombinedScope(scope) ? t.combinedNote : t.singleNote}
+          </p>
+        )}
+        {children}
+        {syncLabel ? <SyncStatus label={syncLabel} action={syncAction} /> : null}
       </div>
-      <h1 className="font-display mt-3 text-[2.7rem] font-black uppercase leading-[0.88] tracking-tight sm:text-6xl">
-        {title}
-      </h1>
-      {subtitle ? <p className="mt-2 max-w-2xl text-sm font-semibold leading-5 text-ink/75">{subtitle}</p> : null}
-      <div className="mt-4">
-        <LocationSegmented value={scope} />
-      </div>
-      <p className="mt-3 text-[12px] font-medium leading-4 text-ink/70">
-        {isCombinedScope(scope)
-          ? COMBINED_BANNER
-          : "Showing this location only. The other store is hidden from these numbers."}
-      </p>
-      {syncLabel ? (
-        <div className="mt-3">
-          <SyncStatus label={syncLabel} action={syncAction} />
-        </div>
-      ) : null}
-      {children}
     </header>
   );
 }

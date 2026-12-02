@@ -1,23 +1,32 @@
 "use client";
 
-import { useTransition } from "react";
+import { useState, useTransition } from "react";
 import { useRouter } from "next/navigation";
 import { setLocationScope } from "@/app/actions/location";
+import { dict, type Lang } from "@/lib/i18n";
 import type { LocationScope } from "@/lib/location";
 
-const OPTIONS: { id: LocationScope; label: string; sub: string }[] = [
-  { id: "all", label: "Both", sub: "All" },
-  { id: "glendale", label: "Restaurant", sub: "Glendale" },
-  { id: "avondale", label: "Trailer", sub: "Avondale" },
-];
+const ORDER: LocationScope[] = ["glendale", "avondale", "all"];
 
-/** Three-way location control. ALL still means both stores, shown apart. */
-export function LocationSegmented({ value }: { value: LocationScope }) {
+/**
+ * Glendale / Avondale / Todos pill with a sliding yellow indicator.
+ * Only "Todos" combines the two stores, and that view is labeled Combinado.
+ */
+export function LocationSegmented({ value, lang = "es" }: { value: LocationScope; lang?: Lang }) {
   const router = useRouter();
   const [pending, start] = useTransition();
+  const [shown, setShown] = useState<LocationScope>(value);
+  const [synced, setSynced] = useState<LocationScope>(value);
+  if (synced !== value) {
+    setSynced(value);
+    setShown(value);
+  }
+  const t = dict(lang).scope;
+  const index = ORDER.indexOf(shown);
 
   function select(scope: LocationScope) {
-    if (scope === value) return;
+    if (scope === shown) return;
+    setShown(scope);
     start(async () => {
       await setLocationScope(scope);
       router.refresh();
@@ -26,27 +35,29 @@ export function LocationSegmented({ value }: { value: LocationScope }) {
 
   return (
     <div
-      role="tablist"
-      aria-label="Location"
-      className={`grid grid-cols-3 gap-2 ${pending ? "opacity-70" : ""}`}
+      role="group"
+      aria-label={t.label}
+      aria-busy={pending}
+      className="relative grid grid-cols-3 rounded-full bg-panel-2 p-[3px]"
     >
-      {OPTIONS.map((opt) => {
-        const active = value === opt.id;
+      <span
+        aria-hidden
+        className="c2-slide absolute bottom-[3px] left-[3px] top-[3px] rounded-full bg-chile"
+        style={{ width: "calc((100% - 6px) / 3)", transform: `translateX(${index * 100}%)` }}
+      />
+      {ORDER.map((scope) => {
+        const active = scope === shown;
         return (
           <button
-            key={opt.id}
+            key={scope}
             type="button"
-            role="tab"
-            aria-selected={active}
-            onClick={() => select(opt.id)}
-            className={`flex min-h-[4.25rem] flex-col items-start justify-center rounded-2xl px-3 py-2 text-left shadow-[0_8px_20px_-16px_rgba(0,0,0,0.8)] ${
-              active ? "bg-ink text-chile" : "bg-white text-ink"
+            aria-pressed={active}
+            onClick={() => select(scope)}
+            className={`relative z-10 min-h-11 rounded-full text-sm transition-colors duration-300 ${
+              active ? "font-semibold text-ink" : "font-medium text-panel-text"
             }`}
           >
-            <span className="text-[15px] font-extrabold leading-tight tracking-tight">{opt.label}</span>
-            <span className={`mt-0.5 text-[11px] font-semibold leading-4 ${active ? "text-chile/80" : "text-muted"}`}>
-              {opt.sub}
-            </span>
+            {t[scope]}
           </button>
         );
       })}

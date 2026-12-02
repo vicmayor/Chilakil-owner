@@ -5,6 +5,12 @@ import { buildSalesView, type SalesRecord, type SalesView } from "@/lib/sales-vi
 
 export async function getSalesView(scope: LocationScope, today = phoenixToday()): Promise<SalesView> {
   const ids = locationIdsForScope(scope);
+  return buildSalesView(await getSalesRecords(scope, today), ids, today);
+}
+
+/** Daily Square records for the scope, last 120 Phoenix days. Read-only. */
+export async function getSalesRecords(scope: LocationScope, today = phoenixToday()): Promise<SalesRecord[]> {
+  const ids = locationIdsForScope(scope);
   const rows = await prisma.dailySalesRecord.findMany({
     where: {
       locationId: { in: ids },
@@ -12,7 +18,7 @@ export async function getSalesView(scope: LocationScope, today = phoenixToday())
     },
     orderBy: { date: "desc" },
   });
-  return buildSalesView(rows.map(toSalesRecord), ids, today);
+  return rows.map(toSalesRecord);
 }
 
 function toSalesRecord(row: {
