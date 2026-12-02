@@ -12,6 +12,7 @@ export const metadata = { title: "Concepto 2 · Vista previa", robots: { index: 
 export default async function ConceptPage() {
   await requireSession();
   const presentation = (await cookies()).get("chilakil-presentation")?.value === "1";
+  const language = (await cookies()).get("chilakil-language")?.value === "en" ? "en" : "es";
   const view = presentation ? presentationSales() : await getSalesView("all");
-  return <div className={geist.className}><ConceptOwner view={view} presentation={presentation} /></div>;
+  return <div className={geist.className}><ConceptOwner view={view} presentation={presentation} initialLanguage={language} /></div>;
 }
