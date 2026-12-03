@@ -204,7 +204,7 @@ en:{hi:'Your costs at a glance',gl:'Glendale',av:'Avondale',all:'All',d:'Day',w:
  priceBT:'Price before tax',fcPct:'Food Cost %',leftOrder:'Left per order',marginE:'Estimated margin',diffTotal:'Total difference',
  minPrice:'Minimum price for goal',unreachable:'Not reachable: percentages add up to 100% or more',
  now:'Current',proposed:'Proposed'}};
-var S={loc:'gl',per:'w',lang:document.documentElement.lang,theme:'light',open:{chilaquiles:true},sim:{},loading:false};
+var S={loc:'gl',per:'w',lang:document.documentElement.lang,theme:'light',open:{chilaquiles:true},sim:{},manual:{price:'',cost:'',increase:'',labor:'',mode:'d'},loading:false};
 try{var sv=JSON.parse(localStorage.getItem('chk-fc')||'{}');['loc','per','lang','theme'].forEach(function(k){if(sv[k])S[k]=sv[k];});}catch(e){}
 function save(){try{localStorage.setItem('chk-fc',JSON.stringify({loc:S.loc,per:S.per,lang:S.lang,theme:S.theme}));}catch(e){}}
 function t(k){return (TX[S.lang]&&TX[S.lang][k])||TX.es[k]||k;}
@@ -307,6 +307,7 @@ function ov(){var D=data();
   '<div class="g3" style="grid-template-columns:repeat(3,minmax(0,1fr))"><div class="metric"><small>'+t('netSales')+' '+src('sq')+'</small><b>'+$0(D.sales)+'</b><em><span class="pct">100%</span><span class="cap">'+(S.lang==='es'?'base de los %':'base for %')+'</span></em></div>'+laborBlock(D)+fcBlock(D)+'</div>'+
   (D.labor!=null?'<div><div class="bar" style="height:12px;display:flex"><i style="width:'+(D.labor/D.sales*100).toFixed(1)+'%"></i><i class="y" style="left:'+(D.labor/D.sales*100).toFixed(1)+'%;width:'+(D.fc/D.sales*100).toFixed(1)+'%"></i></div><div class="leg" style="margin-top:8px;font-size:12px;color:var(--mute)"><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:3px;background:var(--ink)"></i>Labor</span><span style="display:inline-flex;align-items:center;gap:6px"><i style="width:10px;height:10px;border-radius:3px;background:var(--y)"></i>Food Cost</span><span class="full">'+(S.lang==='es'?'Lo demás: otros gastos y utilidad':'Rest: other costs and profit')+'</span></div>'+(D.missing.length?'<p class="note" style="padding:0">'+(S.lang==='es'?'La barra usa todas las ventas netas. El porcentaje de Food Cost de arriba usa solo ventas con receta.':'The bar uses all net sales. The Food Cost percentage above uses sales with a recipe only.')+'</p>':'')+'</div>':'')+miss+
   '<a class="btn k tap" href="#fc">'+I(IC.book,18)+t('seeFC')+'</a></div>'+
+  '<a class="btn k tap" href="#mis-costos">'+I(IC.calc,18)+(S.lang==='es'?'Probar con mis costos':'Try my own costs')+'</a>'+
   '<div class="btns"><a class="btn o sm tap" href="#be">'+I(IC.scale,18)+t('breakeven')+'</a><a class="btn o sm tap" href="#estados">'+t('states')+'</a></div>'+
   '<div class="card p"><div class="srcleg"><div>'+src('sq')+(S.lang==='es'?'Registrado en Square':'Recorded in Square')+'</div><div>'+src('es')+(S.lang==='es'?'Costo de receta':'Recipe cost')+'</div><div>'+src('su')+(S.lang==='es'?'Lo que tú supones en el simulador':'Your simulator inputs')+'</div></div></div>'+
   '<p class="note">'+(S.lang==='es'?'Ventas, costos y recetas de esta demo son ficticios. Nada se conecta a Square ni cambia precios.':'All sales, costs and recipes in this demo are fictitious. Nothing connects to Square or changes prices.')+'</p></div>';}
@@ -405,6 +406,7 @@ function sim(id){var def=ITEM[id];if(!def)return ov();
   '<span class="inp" style="background:#1F1F1F;box-shadow:inset 0 0 0 1.5px #3A3A3A;color:#fff;width:110px">'+(s.mode==='d'?'<span>+$</span>':'<span>+</span>')+'<input data-sim="inc" inputmode="decimal" value="'+esc(s.inc)+'" aria-label="'+t('increase')+'" style="color:#fff">'+(s.mode==='p'?'<span>%</span>':'')+'</span></div>'+
   '<p class="note" id="o-incnote"></p></div>'+
   '<div class="lt ani">'+
+  '<a class="btn o tap" href="#mis-costos">'+(S.lang==='es'?'Probar con mis costos':'Try my own costs')+'</a>'+
   '<div class="card p" id="o-res"></div>'+
   '<button class="btn k tap" type="button" data-act="recalc">'+I(IC.refresh,18)+t('recalc')+'</button>'+
   '<div class="sh"><h2>'+t('perOrder')+'</h2>'+src('su')+'</div><div class="card">'+
@@ -438,6 +440,38 @@ function renderSim(){var id=S.route.slice(2),s=S.sim[id];if(!s)return;var r=calc
   '<div class="pc" style="background:var(--soft);color:var(--ink)"><small style="color:var(--mute)">'+t('diffTotal')+(r.U!=null?' · '+r.U+' '+(S.lang==='es'?'órdenes':'orders'):'')+'</small><b style="color:'+(tot!=null&&tot<0?'var(--bad)':'var(--ok)')+'">'+(tot==null?'—':(tot>=0?'+':'−')+$(Math.abs(tot)))+'</b></div>'+
   '<div class="pc" style="background:var(--soft);color:var(--ink)"><small style="color:var(--mute)">'+t('minPrice')+' ('+(num(s.goal)||0)+'%)</small>'+(r.pmin==null?'<div style="margin-top:6px;font-size:14px;color:var(--bad)">'+t('unreachable')+'</div>':'<b>'+$(r.pmin)+'</b>')+'</div></div>';
  box.classList.remove('flash');void box.offsetWidth;box.classList.add('flash');}
+/* ---------------- Manual price scenario (memory only) ---------------- */
+function manualScenario(){
+ var s=S.manual,es=S.lang==='es';
+ function field(key,label,hint,suffix){
+  return '<div class="fld"><label for="manual-'+key+'">'+label+'<small>'+hint+'</small></label>'+
+   '<span class="inp"><input id="manual-'+key+'" data-manual="'+key+'" inputmode="decimal" autocomplete="off" value="'+esc(s[key])+'"><span>'+suffix+'</span></span></div>';
+ }
+ return '<div class="panel ani">'+top(es?'Mis costos':'My costs','#ov')+
+  '<p class="note">'+(es?'Escribe tus propios datos para comparar dos precios. Aquí no se usan costos, ventas ni nómina de la demo.':'Enter your own figures to compare two prices. Sample costs, sales and payroll are excluded.')+'</p></div>'+
+  '<div class="lt ani"><div class="card">'+
+   field('price',t('curPrice'),es?'Precio por orden antes de impuestos':'Price per order before tax','$')+
+   field('cost',es?'Ingredientes y empaque': 'Ingredients and packaging',es?'Costo total por orden, incluida la caja. Sin nómina.':'Total per order, including the box. Excludes payroll.','$')+
+   field('labor',es?'Nómina por orden': 'Payroll per order',es?'Opcional. Incluye aquí la preparación de la salsa si ya está en nómina.':'Optional. Include sauce prep here if it is already in payroll.','$')+'</div>'+
+   '<div class="card p"><div class="sh"><h2>'+(es?'Probar aumento':'Try an increase')+'</h2></div>'+
+   '<div class="btns" role="group" aria-label="'+(es?'Tipo de aumento':'Increase type')+'">'+
+    ['d','p'].map(function(mode){return '<button type="button" class="btn '+(s.mode===mode?'k':'o')+' sm tap" data-manual-mode="'+mode+'" aria-pressed="'+(s.mode===mode)+'">'+(mode==='d'?(es?'En dólares':'In dollars'):(es?'En porcentaje':'As a percentage'))+'</button>';}).join('')+'</div>'+
+    field('increase',t('increase'),s.mode==='d'?(es?'Aumento por orden en dólares':'Increase in dollars per order'):(es?'Aumento sobre el precio actual':'Increase over the current price'),s.mode==='d'?'$':'%')+'</div>'+
+   '<div class="card p" id="manual-result"></div>'+
+   '<p class="note">'+(es?'No incluye comisiones, renta ni otros gastos. La prueba no cambia precios ni guarda tus cifras; se borran al recargar.':'Excludes fees, rent and other expenses. No prices change. Entered figures are cleared on reload.')+'</p></div>';
+}
+function renderManual(){
+ var s=S.manual,es=S.lang==='es',box=document.getElementById('manual-result'),price=num(s.price),cost=num(s.cost),labor=num(s.labor),inc=num(s.increase);
+ var valid=function(v){return Number.isFinite(v)&&v>=0;};
+ var proposed=valid(inc)?Math.round((s.mode==='d'?price+inc:price*(1+inc/100))*100)/100:NaN;
+ if(!valid(price)||price===0||!valid(cost)){
+  box.textContent=es?'Ingresa el precio actual y el costo por orden para ver la comparación.':'Enter the current price and cost per order to see the comparison.';return;
+ }
+ function row(label,fn){return '<span class="lbl">'+label+'</span><span class="r">'+fn(price)+'</span><span class="r">'+(valid(proposed)?fn(proposed):'—')+'</span>';}
+ box.innerHTML='<div class="res"><span></span><span class="r">'+t('now')+'</span><span class="r">'+t('proposed')+'</span>'+
+  row(t('priceBT'),$)+row(es?'Ingredientes y empaque %':'Ingredients and packaging %',function(p){return pc(cost/p);})+
+  row(valid(labor)?(es?'Queda tras ingredientes, empaque y nómina':'Left after ingredients, packaging and payroll'):(es?'Queda antes de nómina y otros gastos':'Left before payroll and other expenses'),function(p){return $(p-cost-(valid(labor)?labor:0));})+'</div>';
+}
 /* ---------------- Proteínas / Equilibrio / Estados ---------------- */
 function prot(){var D=data(),c=D.cats[0],P=c.prot;
  var rows=P.map(function(p){return '<tr><td><b style="font-weight:500">'+esc(p.n)+'</b><small>'+$(p.cpp)+' '+t('perPortion')+'</small></td><td>'+p.portions+'</td><td>'+(p.free?'<small>'+(S.lang==='es'?'Sin cargo':'No charge')+'</small>':p.xsales==null?pend(S.lang==='es'?'No disponible':'Not available'):$0(p.xsales))+'</td><td><b style="font-weight:600">'+$0(p.cost)+'</b></td></tr>';}).join('');
@@ -482,13 +516,14 @@ var view=document.getElementById('view'),route='ov';
 function render(keepScroll){var r=route;S.route=r;var st=view.scrollTop;var html,navOn='Resumen';
  if(S.loading){view.innerHTML=skel();nav(navOn);return;}
  if(r==='ov')html=ov();else if(r==='fc')html=fc();else if(r.indexOf('d-')===0)html=dish(r.slice(2));else if(r.indexOf('r-')===0)html=recipe(r.slice(2));
- else if(r.indexOf('s-')===0)html=sim(r.slice(2));else if(r==='prot')html=prot();else if(r==='be')html=be();else if(r==='estados')html=estados();
+ else if(r.indexOf('s-')===0)html=sim(r.slice(2));else if(r==='mis-costos')html=manualScenario();else if(r==='prot')html=prot();else if(r==='be')html=be();else if(r==='estados')html=estados();
  else if(r==='ventas'||r==='equipo')html=simple(r==='ventas'?'Ventas':'Equipo',S.lang==='es'?'Esta demo solo incluye el módulo de Food Cost. Las demás pantallas siguen igual que en el Concepto 2.':'This demo only includes Food Cost.');
  else{html=ov();}
  if(r!=='ov')navOn=(r==='prot')?'Proteínas':(r==='be')?'Equilibrio':(r==='estados')?'Resumen':'Platillos';
  view.innerHTML=html;nav(navOn);view.scrollTop=keepScroll?st:0;
  if(keepScroll)view.querySelectorAll('.ani').forEach(function(e){e.classList.remove('ani');});
  if(r.indexOf('s-')===0)renderSim();
+ if(r==='mis-costos')renderManual();
  document.documentElement.setAttribute('data-theme',S.theme);document.documentElement.lang=S.lang;}
 function reload(){S.loading=true;render();setTimeout(function(){S.loading=false;render();},380);}
 document.addEventListener('click',function(event){
@@ -507,6 +542,11 @@ view.addEventListener('click',function(e){var b=e.target.closest('[data-set]');
  b=e.target.closest('[data-combo]');if(b){var k=b.getAttribute('data-combo');S.combo=(S.combo||['asada','camaron']).slice();var i=S.combo.indexOf(k);if(i>=0)S.combo.splice(i,1);else S.combo.push(k);render(true);return;}
  b=e.target.closest('[data-simcombo]');if(b){S.simCombo=(S.combo||['asada','camaron']).slice();return;}
  b=e.target.closest('a[href^="#s-"]');if(b&&!b.hasAttribute('data-simcombo')){S.simCombo=null;}
+ b=e.target.closest('[data-manual-mode]');if(b){
+  var mode=b.getAttribute('data-manual-mode');if(mode===S.manual.mode)return;
+  S.manual.mode=mode;S.manual.increase='';render(true);
+  document.getElementById('manual-increase').focus({preventScroll:true});return;
+ }
  b=e.target.closest('[data-mode]');if(b){var s=S.sim[S.route.slice(2)];s.mode=b.getAttribute('data-mode');s.inc=s.mode==='d'?'1':'10';render(true);return;}
  b=e.target.closest('[data-act]');if(b){var a=b.getAttribute('data-act');
   if(a==='theme'){S.theme=S.theme==='dark'?'light':'dark';save();render(true);}
@@ -516,7 +556,11 @@ view.addEventListener('click',function(e){var b=e.target.closest('[data-set]');
   return;}
  b=e.target.closest('[data-demo]');if(b){S.loc='all';S.per='d';save();}
 });
-view.addEventListener('input',function(e){var k=e.target.getAttribute('data-sim');if(!k)return;S.sim[S.route.slice(2)][k]=e.target.value;renderSim();});
+view.addEventListener('input',function(e){
+ var manual=e.target.getAttribute('data-manual');
+ if(manual){S.manual[manual]=e.target.value;renderManual();return;}
+ var k=e.target.getAttribute('data-sim');if(!k)return;S.sim[S.route.slice(2)][k]=e.target.value;renderSim();
+});
 document.documentElement.setAttribute('data-theme',S.theme);
 render();
 })();
