@@ -12,6 +12,14 @@ import styles from "./view.module.css";
 
 const money = (n: number | null | undefined) => n == null ? "—" : new Intl.NumberFormat("en-US", { style: "currency", currency: "USD", maximumFractionDigits: 2 }).format(n);
 const formatDate = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { month: "short", day: "numeric", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
+const formatPayrollDate = (date: Date, locale: string, options: Intl.DateTimeFormatOptions) =>
+  new Intl.DateTimeFormat(locale, options).formatToParts(date).map(({ type, value }) =>
+    type === "month" ? value.charAt(0).toLocaleUpperCase(locale) + value.slice(1) : value,
+  ).join("");
+const formatPayrollDay = (iso: string, locale: string) =>
+  formatPayrollDate(new Date(`${iso}T12:00:00Z`), locale, { month: "short", day: "numeric", timeZone: "UTC" });
+const formatPayrollTimestamp = (iso: string, locale: string) =>
+  formatPayrollDate(new Date(iso), locale, { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" });
 const formatWeekday = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { weekday: "short", timeZone: "UTC" }).format(new Date(`${iso}T12:00:00Z`));
 
 type TeamHours = {
@@ -118,10 +126,10 @@ export function ConceptOwner({ view, presentation = false, initialLanguage = "es
           {checkedHours === undefined && !checkingHours && (!hours || hours.stale) && <p className={styles.card} role="status">{hours ? t("La última sincronización falló. Se muestran los últimos datos guardados.", "The latest sync failed. Showing the last saved data.") : t("No se pudieron cargar las horas.", "Could not load team hours.")}</p>}
           <section className={styles.card}>
             {week ? <label>{t("Semana de nómina", "Pay week")}<select className={styles.weekSelect} value={week.start} onChange={event => setSelectedWeek(event.target.value)}>
-              {weeks.map(item => <option key={item.start} value={item.start}>{dateLabel(item.start)} – {dateLabel(item.end)}, {item.end.slice(0, 4)}</option>)}
+              {weeks.map(item => <option key={item.start} value={item.start}>{formatPayrollDay(item.start, locale)} – {formatPayrollDay(item.end, locale)}, {item.end.slice(0, 4)}</option>)}
             </select></label> : <p>{t("Todavía no hay semanas sincronizadas.", "No weeks have synced yet.")}</p>}
-            {checkedAt && <p className={styles.muted}>{t("Consultado en Team", "Checked in Team")}: {new Intl.DateTimeFormat(locale, { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" }).format(new Date(checkedAt))}</p>}
-            {!checkedAt && hours?.latestSyncedAt && <p className={styles.muted}>{t("Última sincronización", "Last sync")}: {new Intl.DateTimeFormat(locale, { timeZone: "America/Phoenix", dateStyle: "medium", timeStyle: "short" }).format(new Date(hours.latestSyncedAt))}</p>}
+            {checkedAt && <p className={styles.muted}>{t("Consultado en Team", "Checked in Team")}: {formatPayrollTimestamp(checkedAt, locale)}</p>}
+            {!checkedAt && hours?.latestSyncedAt && <p className={styles.muted}>{t("Última sincronización", "Last sync")}: {formatPayrollTimestamp(hours.latestSyncedAt, locale)}</p>}
             <button type="button" className={styles.action} onClick={refreshHours} disabled={checkingHours}>{checkingHours ? t("Consultando Team…", "Checking Team…") : t("Actualizar semana actual", "Refresh current week")}</button>
           </section>
           {week && ids.map(id => {
