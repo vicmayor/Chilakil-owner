@@ -7,8 +7,9 @@ import type { LocationScope } from "@/lib/location";
 import { MODULES } from "@/lib/nav";
 import { dict, type Lang } from "@/lib/i18n";
 
-const SECTIONS: { key: "salesDelivery" | "kitchen" | "customers" | "team"; hrefs: string[] }[] = [
+const SECTIONS: { key: "salesDelivery" | "books" | "kitchen" | "customers" | "team"; hrefs: string[] }[] = [
   { key: "salesDelivery", hrefs: ["/sales", "/doordash", "/ubereats", "/grubhub"] },
+  { key: "books", hrefs: ["/accounting"] },
   { key: "kitchen", hrefs: ["/expenses", "/food-cost", "/inventory", "/menu"] },
   { key: "customers", hrefs: ["/messages", "/reviews", "/marketing"] },
   { key: "team", hrefs: ["/employees", "/assistant"] },

@@ -176,6 +176,7 @@ const es = {
     kitchen: "Cocina y costos",
     customers: "Clientes y marketing",
     team: "Equipo",
+    books: "Contabilidad",
     connected: "Apps conectadas",
     connectedYes: "Conectada",
     connectedNo: "Aún no",
@@ -200,6 +201,7 @@ const es = {
       "/marketing": "Marketing",
       "/employees": "Equipo y horas",
       "/assistant": "Asistente",
+      "/accounting": "Contabilidad",
     } as Record<string, string>,
   },
   faceId: {
@@ -385,6 +387,7 @@ const en: Dict = {
     kitchen: "Kitchen & costs",
     customers: "Customers & marketing",
     team: "Team",
+    books: "Accounting",
     connected: "Connected apps",
     connectedYes: "Connected",
     connectedNo: "Not yet",
@@ -409,6 +412,7 @@ const en: Dict = {
       "/marketing": "Marketing",
       "/employees": "Team & hours",
       "/assistant": "Assistant",
+      "/accounting": "Accounting",
     },
   },
   faceId: {
