@@ -3,7 +3,7 @@
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
 import { addAccount, addManualEntry, addPayrollWorker, recordCashWage, renameAccount, setPayMethod, setTaxLine, setTaxPreset } from "@/lib/accounting-store";
-import { isAccountKind } from "@/lib/accounting";
+import { isAccountKind, isPaidFrom } from "@/lib/accounting";
 import { parseTaxPreset } from "@/lib/tax-pack";
 import { isLocationId } from "@/lib/location";
 
@@ -22,6 +22,8 @@ export async function recordExpense(formData: FormData): Promise<{ ok: boolean; 
   if (file instanceof File && file.size > 0) {
     receipt = { name: file.name, mime: file.type || "application/octet-stream", data: Buffer.from(await file.arrayBuffer()) };
   }
+  const paidFrom = String(formData.get("paidFrom") ?? "");
+  if (!isPaidFrom(paidFrom)) return { ok: false, error: "paidFrom" };
   const result = await addManualEntry({
     userId,
     locationId,
@@ -30,10 +32,12 @@ export async function recordExpense(formData: FormData): Promise<{ ok: boolean; 
     amount: Number(formData.get("amount")),
     vendor: String(formData.get("vendor") ?? ""),
     note: String(formData.get("note") ?? ""),
+    paidFrom,
     receipt,
   });
   if (!result.ok) return { ok: false, error: result.error };
   revalidatePath("/accounting");
+  revalidatePath("/accounting/taxes");
   return { ok: true };
 }
 
@@ -66,6 +70,13 @@ export async function recordCashWageAction(formData: FormData): Promise<{ ok: bo
   if (!userId) return { ok: false, error: "owner" };
   const locationId = String(formData.get("locationId") ?? "");
   if (!isLocationId(locationId)) return { ok: false, error: "location" };
+  const paidFrom = String(formData.get("paidFrom") ?? "");
+  if (!isPaidFrom(paidFrom)) return { ok: false, error: "paidFrom" };
+  const file = formData.get("receipt");
+  let receipt: { name: string; mime: string; data: Buffer } | null = null;
+  if (file instanceof File && file.size > 0) {
+    receipt = { name: file.name, mime: file.type || "application/octet-stream", data: Buffer.from(await file.arrayBuffer()) };
+  }
   const result = await recordCashWage({
     userId,
     workerId: String(formData.get("workerId") ?? ""),
@@ -74,6 +85,8 @@ export async function recordCashWageAction(formData: FormData): Promise<{ ok: bo
     periodDate: String(formData.get("periodDate") ?? ""),
     amount: Number(String(formData.get("amount") ?? "").replace(/[$,]/g, "")),
     note: String(formData.get("note") ?? ""),
+    paidFrom,
+    receipt,
   });
   if (!result.ok) return result;
   revalidatePath("/accounting/payroll");

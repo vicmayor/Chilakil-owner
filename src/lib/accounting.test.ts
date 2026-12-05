@@ -222,6 +222,7 @@ test("PDF and Excel exports include the profit and leave the other location out"
       amount: "Monto",
       prior: "Anterior",
       priorProfit: "Utilidad anterior",
+      contributions: "Aportaciones",
     },
   };
   const pdf = pnlToPdf(report).toString("latin1");

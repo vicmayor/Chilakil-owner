@@ -61,6 +61,14 @@ export function AccountingEntryForm({
           </select>
         </label>
         <label className="block text-sm">
+          {t.paidFrom}
+          <select name="paidFrom" required defaultValue="business" className="mt-1 w-full rounded-[22px] border border-line bg-paper px-3">
+            <option value="business">{t.paidBusiness}</option>
+            <option value="owner">{t.paidOwner}</option>
+          </select>
+          <span className="mt-1 block text-xs text-muted">{t.paidFromHint}</span>
+        </label>
+        <label className="block text-sm">
           {t.note}
           <input name="note" className="mt-1 w-full rounded-[22px] border border-line bg-paper px-3" />
         </label>
@@ -89,6 +97,7 @@ async function submit(_prev: { ok?: boolean; error?: string } | undefined, formD
       date: t.errorDate,
       account: t.errorAccount,
       receipt: t.errorReceipt,
+      paidFrom: t.errorPaidFrom,
       owner: t.ownerOnly,
       location: t.errorAccount,
     };

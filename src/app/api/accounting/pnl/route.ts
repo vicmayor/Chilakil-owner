@@ -36,6 +36,7 @@ export async function GET(request: NextRequest) {
     profit: t.profit,
     liabilities: t.liabilities,
     payouts: t.payouts,
+    contributions: t.contributions,
     combined: scopeName(lang, "all"),
     location: t.location,
     account: t.account,

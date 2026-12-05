@@ -7,7 +7,7 @@ import { phoenixToday } from "@/lib/dates";
 import { moneyExact } from "@/lib/format";
 import { isLocationId, LOCATIONS } from "@/lib/location";
 import { linesToPdf, workbookXlsx, zipBuffers, type WorkbookSheet } from "@/lib/accounting-export";
-import { CASH_WAGE_SHEET } from "@/lib/tax-pack";
+import { CASH_WAGE_SHEET, OWNER_CONTRIBUTION_SHEET } from "@/lib/tax-pack";
 import { loadTaxInputs, syncLedger, taxViews } from "@/lib/accounting-store";
 
 export async function GET(request: NextRequest) {
@@ -76,7 +76,7 @@ export async function GET(request: NextRequest) {
           t.cashFlag,
         ]),
         [],
-        [t.workerName, t.location, t.date, t.payWeek, t.amount, t.estimateVsPaid, t.note],
+        [t.workerName, t.location, t.date, t.payWeek, t.amount, t.estimateVsPaid, t.note, t.paidFrom],
         ...pack.cashLines.map((row) => [
           row.workerName,
           isLocationId(row.locationId) ? LOCATIONS[row.locationId].shortName : row.locationId,
@@ -85,7 +85,18 @@ export async function GET(request: NextRequest) {
           moneyExact(row.amount),
           row.estimatedPay == null ? "" : moneyExact(row.estimatedPay),
           row.note,
+          row.paidFrom === "owner" ? t.paidOwner : t.paidBusiness,
         ]),
+      ],
+    },
+    {
+      name: OWNER_CONTRIBUTION_SHEET,
+      rows: [
+        [t.contributionsNote],
+        [t.location, t.cashYear],
+        ...pack.contributions.byLocation.map((part) => [LOCATIONS[part.locationId].shortName, moneyExact(part.amount)]),
+        ...pack.contributions.quarters.map((quarter) => [quarter.quarter, moneyExact(quarter.amount)]),
+        [t.cashYear, moneyExact(pack.contributions.yearTotal)],
       ],
     },
     {
@@ -106,6 +117,8 @@ export async function GET(request: NextRequest) {
     `${t.tptMarketplace} ${moneyExact(pack.tpt.yearTotal.marketplaceRemits)}`,
     `${t.payroll} ${moneyExact(pack.payroll.pay)}`,
     `${t.cashWages} ${moneyExact(pack.cash.yearTotal)}`,
+    `${t.contributions} ${moneyExact(pack.contributions.yearTotal)}`,
+    t.contributionsNote,
     t.cashFlagNote,
     `${t.form1099} ${pack.vendors.filter((vendor) => vendor.form1099).length}`,
     `${t.receipts} ${pack.receipts.length}`,

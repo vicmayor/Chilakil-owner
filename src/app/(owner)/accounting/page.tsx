@@ -130,6 +130,24 @@ export default async function AccountingPage({
             ))}
           </ul>
         ) : null}
+        <SectionTitle>{t.contributions}</SectionTitle>
+        <WhiteCard className="px-4 py-4">
+          <div className="flex items-baseline justify-between">
+            <span>{t.contributions}</span>
+            <span className="tabular font-semibold">{moneyExact(statement.equityTotal)}</span>
+          </div>
+          {isCombinedScope(scope) ? (
+            <ul className="mt-3 border-t border-[#f0f0f0] pt-2 text-sm">
+              {statement.byLocation.map((part) => (
+                <li key={part.locationId} className="flex justify-between py-1">
+                  <span>{LOCATIONS[part.locationId].shortName}</span>
+                  <span className="tabular">{moneyExact(part.contributions)}</span>
+                </li>
+              ))}
+            </ul>
+          ) : null}
+        </WhiteCard>
+        <Footnote>{t.contributionsNote}</Footnote>
         <SectionTitle>{t.liabilities}</SectionTitle>
         <Lines rows={statement.liabilities} empty={t.liabilitiesNote} />
         <Footnote>{t.liabilitiesNote}</Footnote>

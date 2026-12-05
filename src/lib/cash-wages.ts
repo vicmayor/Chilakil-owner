@@ -1,6 +1,6 @@
 import { phoenixSunday, shiftIsoDate } from "@/lib/dates";
 import type { LocationId } from "@/lib/location";
-import { cents, fromCents, laborFacts, round2, type BookLine } from "@/lib/accounting";
+import { cents, fromCents, laborFacts, round2, withOwnerFunding, type BookLine, type PaidFrom } from "@/lib/accounting";
 
 export const PAY_METHODS = ["payroll", "cash", "mixed"] as const;
 export type PayMethod = (typeof PAY_METHODS)[number];
@@ -57,6 +57,7 @@ export type CashWagePosting = {
   date: string;
   amount: number;
   note: string;
+  paidFrom: PaidFrom;
 };
 
 export type CashPaySlice = {
@@ -115,16 +116,21 @@ export function selectLaborLines(days: EstimatedLaborDay[], payments: CashWagePo
   for (const payment of payments) {
     if (cents(payment.amount) === 0) continue;
     const note = payment.note.trim();
-    lines.push({
-      locationId: payment.locationId,
-      date: payment.date,
-      accountCode: "5200",
-      amount: round2(payment.amount),
-      source: "cash",
-      sourceKey: `cashwage:${payment.id}`,
-      memo: note || `Cash wages · ${payment.workerName}`,
-      vendor: payment.workerName,
-    });
+    lines.push(
+      ...withOwnerFunding(
+        {
+          locationId: payment.locationId,
+          date: payment.date,
+          accountCode: "5200",
+          amount: round2(payment.amount),
+          source: "cash",
+          sourceKey: `cashwage:${payment.id}`,
+          memo: note || `Cash wages · ${payment.workerName}`,
+          vendor: payment.workerName,
+        },
+        payment.paidFrom,
+      ),
+    );
   }
   return lines;
 }

@@ -8,7 +8,7 @@ import { locationIdsForScope } from "@/lib/location";
  * Nothing in this file deletes a row.
  */
 
-export const ACCOUNT_KINDS = ["income", "contra_income", "cogs", "expense", "liability", "memo"] as const;
+export const ACCOUNT_KINDS = ["income", "contra_income", "cogs", "expense", "liability", "equity", "memo"] as const;
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 export type AccountDef = {
@@ -37,7 +37,17 @@ export const DEFAULT_ACCOUNTS: AccountDef[] = [
   { code: "6500", nameEs: "Marketing", nameEn: "Marketing", kind: "expense", sortOrder: 150 },
   { code: "6900", nameEs: "Otros gastos", nameEn: "Other expenses", kind: "expense", sortOrder: 160 },
   { code: "1300", nameEs: "Pagos de apps", nameEn: "App payouts", kind: "memo", sortOrder: 170 },
+  { code: "3100", nameEs: "Aportaciones del dueño", nameEn: "Owner contributions", kind: "equity", sortOrder: 180 },
 ];
+
+/** Capital the owner put in. Not income, and not a bank withdrawal. */
+export const EQUITY_ACCOUNT = "3100";
+
+export type PaidFrom = "business" | "owner";
+
+export function isPaidFrom(value: string | null | undefined): value is PaidFrom {
+  return value === "business" || value === "owner";
+}
 
 export type PeriodView = "month" | "quarter" | "year";
 
@@ -163,11 +173,37 @@ export type BookLine = {
   date: string;
   accountCode: string;
   amount: number;
-  source: "square" | "doordash" | "ubereats" | "labor" | "cash" | "manual" | "adjustment";
+  source: "square" | "doordash" | "ubereats" | "labor" | "cash" | "manual" | "equity" | "adjustment";
   sourceKey: string;
   memo: string;
   vendor?: string | null;
+  paidFrom?: PaidFrom;
+  receipt?: { name: string; mime: string; data: Uint8Array } | null;
 };
+
+/**
+ * A cost paid from the owner's pocket stays on the P&L and also posts
+ * the same amount to owner equity, so the books do not expect it in the bank.
+ * Business funds post only the cost.
+ */
+export function withOwnerFunding(line: BookLine, paidFrom: PaidFrom): BookLine[] {
+  const funded = { ...line, paidFrom };
+  if (paidFrom !== "owner" || cents(line.amount) === 0) return [funded];
+  return [
+    funded,
+    {
+      locationId: line.locationId,
+      date: line.date,
+      accountCode: EQUITY_ACCOUNT,
+      amount: line.amount,
+      source: "equity",
+      sourceKey: `equity:${line.sourceKey}`,
+      memo: line.memo ? `Owner contribution · ${line.memo}` : "Owner contribution",
+      vendor: line.vendor ?? null,
+      paidFrom: "owner",
+    },
+  ];
+}
 
 export type SquareDayInput = {
   locationId: LocationId;
@@ -359,6 +395,7 @@ export function planPostings(existing: ExistingPosting[], desired: BookLine[]): 
       amount: fromCents(delta),
       source: "adjustment",
       memo: `Adjustment · ${line.memo}`,
+      receipt: undefined,
     });
   }
   return planned;
@@ -366,7 +403,7 @@ export function planPostings(existing: ExistingPosting[], desired: BookLine[]): 
 
 export type PnlAccount = { code: string; name: string; kind: AccountKind; amount: number };
 
-export type PnlLocation = { locationId: LocationId; income: number; expenses: number; profit: number };
+export type PnlLocation = { locationId: LocationId; income: number; expenses: number; profit: number; contributions: number };
 
 export type PnlStatement = {
   range: DateRange;
@@ -381,6 +418,8 @@ export type PnlStatement = {
   profit: number;
   liabilities: PnlAccount[];
   memos: PnlAccount[];
+  equity: PnlAccount[];
+  equityTotal: number;
   byLocation: PnlLocation[];
 };
 
@@ -415,6 +454,7 @@ export function buildPnl(entries: PnlEntry[], scope: LocationScope, range: DateR
     cogs: new Map(),
     expense: new Map(),
     liability: new Map(),
+    equity: new Map(),
     memo: new Map(),
   };
   for (const entry of scoped) addAccount(groups[entry.kind], entry);
@@ -428,12 +468,13 @@ export function buildPnl(entries: PnlEntry[], scope: LocationScope, range: DateR
   const expenseTotal = fromCents(cents(sum(cogs)) + cents(sum(expenses)));
   const byLocation = ids.map((locationId) => {
     const rows = scoped.filter((entry) => entry.locationId === locationId);
-    const bucket = { income: 0, contra: 0, cogs: 0, expenses: 0 };
+    const bucket = { income: 0, contra: 0, cogs: 0, expenses: 0, equity: 0 };
     for (const row of rows) {
       if (row.kind === "income") bucket.income += cents(row.amount);
       if (row.kind === "contra_income") bucket.contra += cents(row.amount);
       if (row.kind === "cogs") bucket.cogs += cents(row.amount);
       if (row.kind === "expense") bucket.expenses += cents(row.amount);
+      if (row.kind === "equity") bucket.equity += cents(row.amount);
     }
     const incomeNet = bucket.income - bucket.contra;
     const expenseNet = bucket.cogs + bucket.expenses;
@@ -442,6 +483,7 @@ export function buildPnl(entries: PnlEntry[], scope: LocationScope, range: DateR
       income: fromCents(incomeNet),
       expenses: fromCents(expenseNet),
       profit: fromCents(incomeNet - expenseNet),
+      contributions: fromCents(bucket.equity),
     };
   });
 
@@ -458,6 +500,8 @@ export function buildPnl(entries: PnlEntry[], scope: LocationScope, range: DateR
     profit: fromCents(cents(incomeTotal) - cents(expenseTotal)),
     liabilities: [...groups.liability.values()].sort((a, b) => a.code.localeCompare(b.code)),
     memos: [...groups.memo.values()].sort((a, b) => a.code.localeCompare(b.code)),
+    equity: [...groups.equity.values()].sort((a, b) => a.code.localeCompare(b.code)),
+    equityTotal: sum([...groups.equity.values()]),
     byLocation,
   };
 }

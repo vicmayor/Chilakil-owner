@@ -2,15 +2,19 @@ import { prisma } from "@/lib/db";
 import { isLocationId, locationIdsForScope, type LocationId, type LocationScope } from "@/lib/location";
 import {
   DEFAULT_ACCOUNTS,
+  EQUITY_ACCOUNT,
   buildPnl,
   doorDashFacts,
+  isPaidFrom,
   planPostings,
   squareFacts,
   uberFacts,
+  withOwnerFunding,
   yearRange,
   type AccountKind,
   type BookLine,
   type DateRange,
+  type PaidFrom,
   type PnlEntry,
   type PnlStatement,
 } from "@/lib/accounting";
@@ -18,6 +22,7 @@ import {
   accountsAfterPreset,
   cashWageReport,
   defaultTaxLine,
+  ownerContributions,
   groupByTaxLine,
   parseTaxPreset,
   payrollSummary,
@@ -170,9 +175,22 @@ export async function syncLedger(userId: string): Promise<number> {
       date: payment.date,
       amount: money(payment.amount),
       note: payment.note,
+      paidFrom: isPaidFrom(payment.paidFrom) ? payment.paidFrom : "business",
     });
   }
-  desired.push(...selectLaborLines(laborDays, cash));
+  const funded = selectLaborLines(laborDays, cash);
+  const proof = new Map(payments.map((payment) => [payment.id, payment]));
+  for (const line of funded) {
+    if (line.source !== "cash") continue;
+    const payment = proof.get(line.sourceKey.slice("cashwage:".length));
+    if (!payment?.receiptData || !payment.receiptMime || !payment.receiptName) continue;
+    line.receipt = {
+      name: payment.receiptName,
+      mime: payment.receiptMime,
+      data: new Uint8Array(payment.receiptData),
+    };
+  }
+  desired.push(...funded);
 
   const posted = existing.map((row) => ({ sourceKey: row.sourceKey, amount: money(row._sum.amount) }));
   const plan = planPostings(posted, desired);
@@ -186,6 +204,11 @@ export async function syncLedger(userId: string): Promise<number> {
       source: line.source,
       sourceKey: line.sourceKey,
       memo: line.memo,
+      vendor: line.vendor ?? null,
+      paidFrom: line.paidFrom ?? "business",
+      receiptName: line.receipt?.name ?? null,
+      receiptMime: line.receipt?.mime ?? null,
+      receiptData: line.receipt ? new Uint8Array(line.receipt.data) : null,
       createdById: userId,
     })).filter((row) => row.accountId),
   });
@@ -218,6 +241,13 @@ export async function listAccounts() {
 
 const EXPENSE_KINDS = new Set(["cogs", "expense"]);
 
+const RECEIPT_MIME = /^image\/(jpeg|png|webp)$|^application\/pdf$/;
+
+function validReceipt(receipt: { name: string; mime: string; data: Buffer } | null | undefined): boolean {
+  if (!receipt) return true;
+  return receipt.data.length <= 1_500_000 && RECEIPT_MIME.test(receipt.mime);
+}
+
 export async function addManualEntry(input: {
   userId: string;
   locationId: LocationId;
@@ -226,32 +256,62 @@ export async function addManualEntry(input: {
   amount: number;
   vendor: string;
   note: string;
+  paidFrom: PaidFrom;
   receipt?: { name: string; mime: string; data: Buffer } | null;
-}): Promise<{ ok: true } | { ok: false; error: "account" | "amount" | "date" | "receipt" }> {
+}): Promise<{ ok: true } | { ok: false; error: "account" | "amount" | "date" | "receipt" | "paidFrom" }> {
+  if (!isPaidFrom(input.paidFrom)) return { ok: false, error: "paidFrom" };
   if (!/^\d{4}-\d{2}-\d{2}$/.test(input.date)) return { ok: false, error: "date" };
   if (!Number.isFinite(input.amount) || input.amount === 0 || Math.abs(input.amount) > 1_000_000) {
     return { ok: false, error: "amount" };
   }
-  if (input.receipt && (input.receipt.data.length > 1_500_000 || !/^image\/(jpeg|png|webp)$|^application\/pdf$/.test(input.receipt.mime))) {
-    return { ok: false, error: "receipt" };
-  }
+  if (!validReceipt(input.receipt)) return { ok: false, error: "receipt" };
+  await ensureChart();
   const account = await prisma.account.findUnique({ where: { code: input.accountCode } });
   if (!account || !EXPENSE_KINDS.has(account.kind)) return { ok: false, error: "account" };
-  await prisma.ledgerEntry.create({
-    data: {
+  const equity = input.paidFrom === "owner" ? await prisma.account.findUnique({ where: { code: EQUITY_ACCOUNT } }) : null;
+  if (input.paidFrom === "owner" && !equity) return { ok: false, error: "account" };
+  const amount = Math.round(input.amount * 100) / 100;
+  const sourceKey = `manual:${input.locationId}:${input.date}:${account.code}:${Date.now()}`;
+  const lines = withOwnerFunding(
+    {
       locationId: input.locationId,
-      accountId: account.id,
       date: input.date,
-      amount: Math.round(input.amount * 100) / 100,
+      accountCode: account.code,
+      amount,
       source: "manual",
-      sourceKey: `manual:${input.locationId}:${input.date}:${account.code}:${Date.now()}`,
-      memo: input.note.trim() || null,
+      sourceKey,
+      memo: input.note.trim() || account.nameEn,
       vendor: input.vendor.trim() || null,
-      receiptName: input.receipt?.name ?? null,
-      receiptMime: input.receipt?.mime ?? null,
-      receiptData: input.receipt ? new Uint8Array(input.receipt.data) : null,
-      createdById: input.userId,
+      receipt: input.receipt
+        ? { name: input.receipt.name, mime: input.receipt.mime, data: new Uint8Array(input.receipt.data) }
+        : null,
     },
+    input.paidFrom,
+  );
+  const ids = new Map<string, string>([[account.code, account.id]]);
+  if (equity) ids.set(equity.code, equity.id);
+  await prisma.ledgerEntry.createMany({
+    data: lines.flatMap((line) => {
+      const accountId = ids.get(line.accountCode);
+      if (!accountId) return [];
+      return [
+        {
+          locationId: line.locationId,
+          accountId,
+          date: line.date,
+          amount: line.amount,
+          source: line.source,
+          sourceKey: line.sourceKey,
+          memo: line.memo,
+          vendor: line.vendor ?? null,
+          paidFrom: line.paidFrom ?? input.paidFrom,
+          receiptName: line.receipt?.name ?? null,
+          receiptMime: line.receipt?.mime ?? null,
+          receiptData: line.receipt ? new Uint8Array(line.receipt.data) : null,
+          createdById: input.userId,
+        },
+      ];
+    }),
   });
   return { ok: true };
 }
@@ -373,8 +433,10 @@ export async function recordCashWage(input: {
   periodDate: string;
   amount: number;
   note: string;
+  paidFrom: PaidFrom;
+  receipt?: { name: string; mime: string; data: Buffer } | null;
   adjustsPaymentId?: string | null;
-}): Promise<{ ok: true } | { ok: false; error: "worker" | "date" | "period" | "amount" | "note" }> {
+}): Promise<{ ok: true } | { ok: false; error: "worker" | "date" | "period" | "amount" | "note" | "paidFrom" | "receipt" }> {
   const worker = await prisma.payrollWorker.findUnique({ where: { id: input.workerId } });
   if (!worker) return { ok: false, error: "worker" };
   if (!payPeriodContaining(input.date)) return { ok: false, error: "date" };
@@ -384,6 +446,8 @@ export async function recordCashWage(input: {
   if (amount == null) return { ok: false, error: "amount" };
   const note = input.note.trim();
   if (note.length > 240) return { ok: false, error: "note" };
+  if (!isPaidFrom(input.paidFrom)) return { ok: false, error: "paidFrom" };
+  if (!validReceipt(input.receipt)) return { ok: false, error: "receipt" };
   const hours = worker.teamEmployeeId
     ? await prisma.employeeHoursPeriod.findUnique({
         where: {
@@ -405,6 +469,10 @@ export async function recordCashWage(input: {
       periodEnd: period.periodEnd,
       amount,
       note,
+      paidFrom: input.paidFrom,
+      receiptName: input.receipt?.name ?? null,
+      receiptMime: input.receipt?.mime ?? null,
+      receiptData: input.receipt ? new Uint8Array(input.receipt.data) : null,
       hoursPeriodId: hours?.id ?? null,
       adjustsPaymentId: input.adjustsPaymentId || null,
       createdById: input.userId,
@@ -427,6 +495,8 @@ export type PayrollPaymentRow = {
   note: string;
   hours: number | null;
   estimatedPay: number | null;
+  paidFrom: PaidFrom;
+  receiptId: string | null;
   createdAt: string;
 };
 
@@ -440,6 +510,14 @@ export async function listCashWages(scope: LocationScope): Promise<PayrollPaymen
     },
     orderBy: [{ date: "desc" }, { createdAt: "desc" }],
   });
+  const proofs = await prisma.ledgerEntry.findMany({
+    where: {
+      sourceKey: { in: rows.map((row) => `cashwage:${row.id}`) },
+      receiptName: { not: null },
+    },
+    select: { id: true, sourceKey: true },
+  });
+  const proofId = new Map(proofs.map((row) => [row.sourceKey, row.id]));
   return rows.flatMap((row) => {
     if (!isLocationId(row.locationId)) return [];
     const method = parsePayMethod(row.worker.payMethod) ?? "payroll";
@@ -457,6 +535,8 @@ export async function listCashWages(scope: LocationScope): Promise<PayrollPaymen
         note: row.note,
         hours: row.hoursPeriod ? money(row.hoursPeriod.totalHours) : null,
         estimatedPay: row.hoursPeriod ? money(row.hoursPeriod.grossPayEstimate) : null,
+        paidFrom: isPaidFrom(row.paidFrom) ? row.paidFrom : "business",
+        receiptId: proofId.get(`cashwage:${row.id}`) ?? null,
         createdAt: row.createdAt.toISOString(),
       },
     ];
@@ -499,6 +579,7 @@ export async function loadTaxInputs(year: number) {
         hours: row.hoursPeriod ? money(row.hoursPeriod.totalHours) : null,
         estimatedPay: row.hoursPeriod ? money(row.hoursPeriod.grossPayEstimate) : null,
         note: row.note,
+        paidFrom: isPaidFrom(row.paidFrom) ? row.paidFrom : "business",
       },
     ];
   });
@@ -511,6 +592,7 @@ export type CashWageDetail = CashWageInput & {
   hours: number | null;
   estimatedPay: number | null;
   note: string;
+  paidFrom: PaidFrom;
 };
 
 export function taxViews(
@@ -567,6 +649,13 @@ export function taxViews(
     payroll: payrollSummary(payrollDays, scope, year),
     vendors: vendorTotals(payments, scope, year),
     cash: cashWageReport(loaded.cashWages, scope, year),
+    contributions: ownerContributions(
+      loaded.entries
+        .filter((row) => row.account.code === EQUITY_ACCOUNT)
+        .map((row) => ({ locationId: row.locationId, date: row.date, amount: money(row.amount) })),
+      scope,
+      year,
+    ),
     cashLines: loaded.cashWages.filter((row) => locationIdsForScope(scope).includes(row.locationId as LocationId)),
     receipts: loaded.entries
       .filter((row) => row.receiptName && locationIdsForScope(scope).includes(row.locationId as LocationId))

@@ -731,7 +731,12 @@ model CashWagePayment {
   periodStart      String
   periodEnd        String
   amount           Decimal             @db.Decimal(12, 2)
+  /// business | owner. Owner posts the wage and a capital contribution.
+  paidFrom         String              @default("business")
   note             String              @default("")
+  receiptMime      String?
+  receiptName      String?
+  receiptData      Bytes?
   /// Team hours for this person, location, and week, when a row exists.
   hoursPeriodId    String?
   hoursPeriod      EmployeeHoursPeriod? @relation(fields: [hoursPeriodId], references: [id], onDelete: SetNull)
@@ -758,8 +763,10 @@ model LedgerEntry {
   date           String
   /// Signed cents-safe dollars. Positive follows the account's normal balance.
   amount         Decimal  @db.Decimal(12, 2)
-  /// square | doordash | ubereats | labor | cash | manual | adjustment
+  /// square | doordash | ubereats | labor | cash | manual | equity | adjustment
   source         String
+  /// business | owner. Owner means personal funds, posted with an equity contribution.
+  paidFrom       String   @default("business")
   /// Stable id of the fact. Adjustments reuse it so the net can be rechecked.
   sourceKey      String
   memo           String?

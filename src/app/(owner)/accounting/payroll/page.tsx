@@ -103,6 +103,15 @@ export default async function CashPayrollPage() {
                   {payment.note ? ` · ${payment.note}` : ""}
                 </p>
                 <p className="mt-1 text-xs text-muted">
+                  {payment.paidFrom === "owner" ? t.paidOwner : t.paidBusiness}
+                  {payment.receiptId ? (
+                    <>
+                      {" · "}
+                      <a href={`/api/accounting/receipt/${payment.receiptId}`} className="font-semibold text-ink">{t.receipt}</a>
+                    </>
+                  ) : null}
+                </p>
+                <p className="mt-1 text-xs text-muted">
                   {payment.estimatedPay == null
                     ? t.noTeamHours
                     : `${t.estimateVsPaid} ${moneyExact(payment.estimatedPay)} · ${payment.hours} ${t.hours}`}

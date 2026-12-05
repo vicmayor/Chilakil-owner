@@ -14,6 +14,7 @@ export type ExportLabels = {
   profit: string;
   liabilities: string;
   payouts: string;
+  contributions: string;
   combined: string;
   location: string;
   account: string;
@@ -52,6 +53,12 @@ function rows(report: ExportStatement): string[][] {
   out.push([]);
   out.push([labels.profit, moneyExact(pnl.profit)]);
   out.push([labels.priorProfit, moneyExact(report.priorProfit)]);
+  out.push([]);
+  out.push([labels.contributions, moneyExact(pnl.equityTotal)]);
+  for (const part of pnl.byLocation) {
+    if (!pnl.combined) continue;
+    out.push([`${labels.contributions} · ${report.locationNames[part.locationId] ?? part.locationId}`, moneyExact(part.contributions)]);
+  }
   out.push([]);
   out.push([labels.liabilities]);
   for (const row of pnl.liabilities) out.push([`${row.code} ${row.name}`, moneyExact(row.amount)]);

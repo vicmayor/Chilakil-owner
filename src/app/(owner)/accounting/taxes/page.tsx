@@ -204,6 +204,29 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
           </ul>
         )}
 
+        <SectionTitle>{t.contributions}</SectionTitle>
+        <Footnote>{t.contributionsNote}</Footnote>
+        <WhiteCard className="px-4 py-4">
+          <div className="flex justify-between">
+            <span>{t.cashYear}</span>
+            <span className="tabular font-semibold">{moneyExact(pack.contributions.yearTotal)}</span>
+          </div>
+          <ul className="mt-3 border-t border-[#f0f0f0] pt-2 text-sm">
+            {pack.contributions.byLocation.map((part) => (
+              <li key={part.locationId} className="flex justify-between py-1">
+                <span>{LOCATIONS[part.locationId].shortName}</span>
+                <span className="tabular">{moneyExact(part.amount)}</span>
+              </li>
+            ))}
+            {pack.contributions.quarters.map((quarter) => (
+              <li key={quarter.quarter} className="flex justify-between py-1 text-muted">
+                <span>{quarter.quarter}</span>
+                <span className="tabular">{moneyExact(quarter.amount)}</span>
+              </li>
+            ))}
+          </ul>
+        </WhiteCard>
+
         <SectionTitle>{t.vendors}</SectionTitle>
         {pack.vendors.length === 0 ? <p className="px-1 text-sm text-muted">{t.empty}</p> : (
           <ul className="rounded-[22px] bg-card px-4 py-1">

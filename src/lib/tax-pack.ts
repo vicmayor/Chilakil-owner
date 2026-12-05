@@ -33,6 +33,7 @@ const SCHEDULE_C: Record<string, string> = {
   "2100": "Not on Schedule C · tips payable",
   "2200": "Not on Schedule C · sales tax collected",
   "1300": "Not on Schedule C · cash memo",
+  "3100": "Not on Schedule C · owner contribution",
 };
 
 const FORM_1065: Record<string, string> = {
@@ -53,6 +54,7 @@ const FORM_1065: Record<string, string> = {
   "2100": "Not on Form 1065 · tips payable",
   "2200": "Not on Form 1065 · sales tax collected",
   "1300": "Not on Form 1065 · cash memo",
+  "3100": "Not on Form 1065 · owner contribution",
 };
 
 const FORM_1120S: Record<string, string> = {
@@ -73,6 +75,7 @@ const FORM_1120S: Record<string, string> = {
   "2100": "Not on Form 1120-S · tips payable",
   "2200": "Not on Form 1120-S · sales tax collected",
   "1300": "Not on Form 1120-S · cash memo",
+  "3100": "Not on Form 1120-S · owner contribution",
 };
 
 export const TAX_LINE_PRESETS: Record<TaxPreset, Record<string, string>> = {
@@ -300,6 +303,41 @@ export function payrollSummary(days: PayrollDay[], scope: LocationScope, year: n
 }
 
 export const CASH_WAGE_SHEET = "Pagos en efectivo";
+export const OWNER_CONTRIBUTION_SHEET = "Aportaciones del dueño";
+
+export type ContributionInput = { locationId: string; date: string; amount: number };
+
+export type OwnerContributionReport = {
+  scope: LocationScope;
+  combined: boolean;
+  yearTotal: number;
+  byLocation: { locationId: LocationId; amount: number }[];
+  quarters: { quarter: "Q1" | "Q2" | "Q3" | "Q4"; amount: number }[];
+};
+
+/** Owner capital put in during the year, by the Phoenix date of the payment. Not profit. */
+export function ownerContributions(rows: ContributionInput[], scope: LocationScope, year: number): OwnerContributionReport {
+  const allowed = new Set(locationIdsForScope(scope));
+  const range = yearRange(year);
+  const ids = locationIdsForScope(scope);
+  const byLocation = new Map<LocationId, number>(ids.map((id) => [id, 0]));
+  const quarters = [0, 0, 0, 0];
+  for (const row of rows) {
+    if (!allowed.has(row.locationId as LocationId) || !inRange(row.date, range)) continue;
+    const month = Number(row.date.slice(5, 7));
+    if (month < 1 || month > 12) continue;
+    const value = cents(row.amount);
+    byLocation.set(row.locationId as LocationId, (byLocation.get(row.locationId as LocationId) ?? 0) + value);
+    quarters[Math.floor((month - 1) / 3)] += value;
+  }
+  return {
+    scope,
+    combined: scope === "all",
+    yearTotal: fromCents([...byLocation.values()].reduce((sum, value) => sum + value, 0)),
+    byLocation: [...byLocation.entries()].map(([locationId, amount]) => ({ locationId, amount: fromCents(amount) })),
+    quarters: (["Q1", "Q2", "Q3", "Q4"] as const).map((quarter, index) => ({ quarter, amount: fromCents(quarters[index]) })),
+  };
+}
 
 export type CashWageInput = {
   workerId: string;

@@ -1,16 +1,16 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildPnl, monthRange, planPostings, type BookLine, type PnlEntry } from "./accounting";
+import { buildPnl, monthRange, planPostings, withOwnerFunding, type BookLine, type PnlEntry } from "./accounting";
 import { selectLaborLines, type CashWagePosting, type EstimatedLaborDay } from "./cash-wages";
-import { cashWageReport } from "./tax-pack";
+import { cashWageReport, ownerContributions } from "./tax-pack";
 
 function asEntries(lines: BookLine[]): PnlEntry[] {
   return lines.map((line) => ({
     locationId: line.locationId,
     date: line.date,
     accountCode: line.accountCode,
-    kind: "expense" as const,
-    name: "Labor",
+    kind: line.accountCode === "3100" ? ("equity" as const) : ("expense" as const),
+    name: line.accountCode === "3100" ? "Owner contributions" : "Labor",
     amount: line.amount,
   }));
 }
@@ -31,6 +31,7 @@ const anaCash: CashWagePosting = {
   date: "2026-12-12",
   amount: 100,
   note: "",
+  paidFrom: "business",
 };
 
 test("a cash payment replaces that worker's estimate at that location only", () => {
@@ -67,6 +68,88 @@ test("a hand-added worker's cash does not replace someone else's hours", () => {
   const glendale = buildPnl(asEntries(lines), "glendale", monthRange(2026, 12));
   assert.equal(glendale.expenseTotal, 160 + 112 + 40);
   assert.equal(buildPnl(asEntries(lines), "avondale", monthRange(2026, 12)).expenseTotal, 60);
+});
+
+test("cash paid from the owner's pocket posts labor and equity, and not the other location", () => {
+  const lines = selectLaborLines(days, [{ ...anaCash, paidFrom: "owner" }]);
+  const glendale = buildPnl(asEntries(lines), "glendale", monthRange(2026, 12));
+  const avondale = buildPnl(asEntries(lines), "avondale", monthRange(2026, 12));
+  assert.equal(glendale.expenseTotal, 212);
+  assert.equal(glendale.equityTotal, 100);
+  assert.equal(glendale.profit, -212);
+  assert.equal(glendale.byLocation.find((part) => part.locationId === "glendale")?.contributions, 100);
+  const bothPlaces = buildPnl(asEntries(lines), "all", monthRange(2026, 12));
+  assert.equal(bothPlaces.byLocation.find((part) => part.locationId === "avondale")?.contributions, 0);
+  assert.equal(avondale.equityTotal, 0);
+  assert.equal(avondale.expenseTotal, 60);
+  assert.equal(lines.filter((line) => line.accountCode === "3100" && line.locationId === "avondale").length, 0);
+  const equity = lines.find((line) => line.source === "equity");
+  assert.equal(equity?.sourceKey, "equity:cashwage:p1");
+  assert.equal(equity?.paidFrom, "owner");
+
+  const reversed = selectLaborLines(days, [
+    { ...anaCash, paidFrom: "owner" },
+    { ...anaCash, id: "p2", amount: -40, paidFrom: "owner" },
+  ]);
+  const net = buildPnl(asEntries(reversed), "glendale", monthRange(2026, 12));
+  assert.equal(net.equityTotal, 60);
+  assert.equal(net.expenseTotal, 172);
+});
+
+test("a business-funded expense does not post equity, and a personal one does not double the cost", () => {
+  const rent: BookLine = {
+    locationId: "glendale",
+    date: "2026-03-01",
+    accountCode: "6100",
+    amount: 500,
+    source: "manual",
+    sourceKey: "manual:rent",
+    memo: "Rent",
+  };
+  assert.equal(withOwnerFunding(rent, "business").length, 1);
+  const funded = withOwnerFunding(rent, "owner");
+  assert.equal(funded.length, 2);
+  const pnl = buildPnl(
+    funded.map((line) => ({
+      locationId: line.locationId,
+      date: line.date,
+      accountCode: line.accountCode,
+      kind: line.accountCode === "3100" ? ("equity" as const) : ("expense" as const),
+      name: line.memo,
+      amount: line.amount,
+    })),
+    "glendale",
+    monthRange(2026, 3),
+  );
+  assert.equal(pnl.expenseTotal, 500);
+  assert.equal(pnl.equityTotal, 500);
+  assert.equal(pnl.profit, -500);
+  const report = ownerContributions(
+    [
+      { locationId: "glendale", date: "2026-03-01", amount: 500 },
+      { locationId: "avondale", date: "2026-03-02", amount: 20 },
+      { locationId: "glendale", date: "2026-08-01", amount: 5 },
+    ],
+    "glendale",
+    2026,
+  );
+  assert.equal(report.combined, false);
+  assert.equal(report.yearTotal, 505);
+  assert.equal(report.byLocation.find((part) => part.locationId === "glendale")?.amount, 505);
+  assert.equal(report.byLocation.some((part) => part.locationId === "avondale"), false);
+  assert.equal(report.quarters[0].amount, 500);
+  assert.equal(report.quarters[2].amount, 5);
+  const both = ownerContributions(
+    [
+      { locationId: "glendale", date: "2026-03-01", amount: 500 },
+      { locationId: "avondale", date: "2026-03-02", amount: 20 },
+    ],
+    "all",
+    2026,
+  );
+  assert.equal(both.combined, true);
+  assert.equal(both.yearTotal, 520);
+  assert.equal(both.byLocation.find((part) => part.locationId === "avondale")?.amount, 20);
 });
 
 test("cash wage totals stay on the location and flag every person for the accountant", () => {
