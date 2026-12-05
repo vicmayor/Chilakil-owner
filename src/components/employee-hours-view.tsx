@@ -1,141 +1,263 @@
-import { AlertCard } from "@/components/design/alert-card";
-import { formatSyncStamp } from "@/components/design/sync-status";
-import { StatPill } from "@/components/design/stat-pill";
+import { PageHeader } from "@/components/design/page-header";
+import {
+  Body,
+  delay,
+  EmptyCard,
+  Footnote,
+  PanelHero,
+  PanelTile,
+  SectionTitle,
+  WhiteCard,
+} from "@/components/design/c2";
 import { SyncHoursButton } from "@/components/sync-hours-button";
-import { TopBar } from "@/components/top-bar";
-import { LocationDot } from "@/components/ui";
-import { formatShortDate, formatTime, shiftIsoDate } from "@/lib/dates";
-import { unpaidBreakNote, type EmployeeHoursLine, type EmployeeHoursView, type LocationHoursBlock } from "@/lib/employee-hours";
-import { moneyExact, pct } from "@/lib/format";
-import { LOCATIONS, type LocationScope } from "@/lib/location";
+import { shiftIsoDate } from "@/lib/dates";
+import type { EmployeeHoursLine, EmployeeHoursSegment, EmployeeHoursView, LocationHoursBlock } from "@/lib/employee-hours";
+import { money, moneyExact, pct } from "@/lib/format";
+import { isCombinedScope, LOCATIONS, type LocationScope } from "@/lib/location";
+import { buildTeamNow, hoursMinutes, hoursShort } from "@/lib/team-now";
+import {
+  dayOfMonth,
+  dict,
+  rangeLabel,
+  scopeName,
+  stampLabel,
+  timeLabel,
+  weekdayShortName,
+  type Dict,
+  type Lang,
+} from "@/lib/i18n";
 import type { TeamHoursStatus } from "@/lib/team-hours-mapper";
 
+/** Equipo (Concepto 2). Read-only: hours come from Chilakil Team. */
 export function EmployeeHoursScreen({
   view,
   scope,
   connected,
+  lang,
 }: {
   view: EmployeeHoursView;
   scope: LocationScope;
   connected: boolean;
+  lang: Lang;
 }) {
-  const syncedLabel = view.latestSyncedAt
-    ? `Last synced: ${formatSyncStamp(new Date(view.latestSyncedAt))}`
-    : connected
-      ? "No pay periods synced yet"
-      : "No hours on file";
+  const t = dict(lang);
+  const team = buildTeamNow(view);
+  const combined = isCombinedScope(scope);
+  const maxHours = 50;
 
   return (
     <>
-      <TopBar
-        title="Employees"
-        subtitle="Pay period hours by location"
+      <PageHeader
+        title={t.team.title}
         scope={scope}
-        syncLabel={connected ? syncedLabel : "Not connected"}
-        syncAction={connected ? <SyncHoursButton /> : undefined}
-      />
-      <main className="space-y-6 px-4 py-5 md:px-6">
-        {connected ? null : (
-          <AlertCard tone="notice" title="Not connected">
-            Set CHILAKIL_TEAM_API_KEY to pull hours from the team site. The base URL defaults to
-            https://team.chilakiltogo.com. {syncedLabel}
-          </AlertCard>
-        )}
+        hideScopeNote
+        actions={connected ? <SyncHoursButton lang={lang} /> : undefined}
+      >
+        <PanelHero
+          label={
+            <span className="inline-flex items-center gap-2">
+              <span className="c2-live h-2 w-2 rounded-full bg-good-on-panel" aria-hidden />
+              {t.team.onShiftNow} · {scopeName(lang, scope)}
+            </span>
+          }
+          value={team.onShift.length}
+          format="int"
+          note={t.team.workedToday(hoursMinutes(team.minutesToday))}
+        />
+        <ul className="rounded-[22px] bg-panel-2 px-3.5 py-1">
+          {team.onShift.length === 0 ? (
+            <li className="py-4 text-center text-sm text-panel-muted">{t.team.nobody}</li>
+          ) : (
+            team.onShift.map((person, index) => (
+              <li
+                key={`${person.employeeId}-${person.clockIn}`}
+                className="c2-rise flex min-h-[60px] items-center gap-3 border-b border-panel-3 last:border-b-0"
+                style={delay(200 + index * 70)}
+              >
+                <span className="grid h-[38px] w-[38px] shrink-0 place-items-center rounded-full bg-chile text-[13px] font-semibold text-ink">
+                  {initials(person.name)}
+                </span>
+                <span className="min-w-0 flex-1">
+                  <span className="block truncate text-[15px] font-medium">{person.name}</span>
+                  <span className="text-[13px] text-panel-muted">
+                    {combined ? `${LOCATIONS[person.locationId].shortName} · ` : ""}
+                    {t.team.since(timeLabel(lang, new Date(person.clockIn)))}
+                  </span>
+                </span>
+                <span className="tabular whitespace-nowrap text-[15px] font-semibold">{hoursMinutes(person.minutes)}</span>
+              </li>
+            ))
+          )}
+        </ul>
+        <div className="grid grid-cols-2 gap-2.5">
+          <PanelTile label={t.team.weekHours} value={hoursShort(team.weekHours)} delayMs={420} />
+          <PanelTile label={t.team.payEstimate} value={money(team.pay)} delayMs={480} />
+        </div>
+        {view.latestSyncedAt ? (
+          <p className="text-[13px] text-panel-muted">
+            {t.common.syncedAt(stampLabel(lang, new Date(view.latestSyncedAt)))}
+          </p>
+        ) : null}
+      </PageHeader>
 
-        <p className="px-1 text-sm leading-5 text-muted">
-          Gross pay estimate excludes overtime, tips, and taxes. Labor % is that location&apos;s estimate
-          divided by its Square sales for the same dates. Hours are read-only.
-        </p>
-        {view.lastError ? <AlertCard tone="problem" title={view.lastError} /> : null}
-
-        {view.periods.length === 0 ? (
-          connected ? (
-            <article className="rounded-[1.75rem] border border-line bg-card px-5 py-6 shadow-[0_16px_40px_-24px_rgba(0,0,0,0.35)]">
-              <p className="font-display text-2xl font-extrabold tracking-tight">No employee hours yet.</p>
-              <p className="mt-2 text-sm leading-6 text-muted">
-                Sync now pulls Sunday–Saturday pay periods. Glendale and Avondale stay in separate blocks.
-              </p>
-            </article>
-          ) : null
-        ) : (
-          <div className="space-y-8">
-            {view.periods.map((period) => (
-              <section key={`${period.periodStart}|${period.periodEnd}`} className="space-y-4">
-                <div className="px-1">
-                  <p className="text-[11px] font-bold uppercase tracking-[0.22em] text-muted">Pay period</p>
-                  <h2 className="font-display mt-1 text-[1.85rem] font-extrabold leading-none tracking-tight">
-                    {formatPayPeriod(period.periodStart, period.periodEnd)}
-                  </h2>
-                  <span className="mt-3 block h-1.5 w-14 rounded-full bg-chile" />
-                  <p className="mt-3 text-sm leading-5 text-muted">
-                    Sunday–Saturday · each location is listed on its own.
-                  </p>
-                </div>
-                <div className="grid gap-4 lg:grid-cols-2">
-                  {period.locations.map((block) => (
-                    <LocationBlock
-                      key={block.locationId}
-                      block={block}
-                      status={period.status}
-                      periodStart={period.periodStart}
-                      periodEnd={period.periodEnd}
-                    />
-                  ))}
-                </div>
-              </section>
-            ))}
+      <Body>
+        {connected ? null : <EmptyCard title={t.team.notConnected} body={t.team.notConnectedBody} />}
+        {view.lastError ? (
+          <div className="rounded-[22px] bg-card px-4 py-3 text-sm text-danger shadow-[inset_0_0_0_1.5px_#C4321F]">
+            {view.lastError}
           </div>
-        )}
-      </main>
+        ) : null}
+
+        {team.missing.map((miss, index) => (
+          <div
+            key={`${miss.employeeId}-${miss.clockIn}`}
+            className="c2-rise flex min-h-[68px] items-center gap-3 rounded-[22px] bg-card px-3.5 shadow-[inset_0_0_0_1.5px_#C4321F]"
+            style={delay(120 + index * 60)}
+          >
+            <span className="grid h-10 w-10 shrink-0 place-items-center rounded-full bg-danger text-white" aria-hidden>
+              <svg width="20" height="20" viewBox="0 0 24 24" fill="none" stroke="currentColor" strokeWidth="2.2" strokeLinecap="round">
+                <circle cx="12" cy="12" r="8.5" />
+                <path d="M12 7.5V12l3 2" />
+              </svg>
+            </span>
+            <span className="min-w-0 flex-1">
+              <span className="block text-[15px] font-semibold">{t.team.missingOut(miss.name)}</span>
+              <span className="text-[13px] text-danger">
+                {t.team.missingOutNote(
+                  `${combined ? `${LOCATIONS[miss.locationId].shortName} · ` : ""}${stampLabel(lang, new Date(miss.clockIn))}`,
+                )}
+              </span>
+            </span>
+          </div>
+        ))}
+
+        {team.periodStart && team.periodEnd ? (
+          <>
+            <SectionTitle
+              action={<span className="text-[13px] text-muted">{rangeLabel(lang, team.periodStart, team.periodEnd)}</span>}
+            >
+              {t.team.hoursByPerson}
+            </SectionTitle>
+            <WhiteCard className="flex flex-col gap-3.5 px-4 py-3.5">
+              {team.people.map((person, index) => {
+                const over = person.hours > 40;
+                return (
+                  <div
+                    key={`${person.locationId}-${person.employeeId}`}
+                    className="c2-rise grid grid-cols-[96px_minmax(0,1fr)_56px] items-center gap-3"
+                    style={delay(200 + index * 50)}
+                  >
+                    <span className="truncate text-sm">
+                      {shortName(person.name)}
+                      {combined ? (
+                        <span className="block text-[11px] text-muted">{LOCATIONS[person.locationId].shortName}</span>
+                      ) : null}
+                    </span>
+                    <span className="relative h-2 rounded bg-[#f0f0f0]">
+                      <span
+                        className={`absolute inset-y-0 left-0 rounded transition-[width] duration-700 ${over ? "bg-danger" : "bg-ink"}`}
+                        style={{ width: `${Math.min(100, (person.hours / maxHours) * 100)}%` }}
+                      />
+                      <span
+                        aria-hidden
+                        className="absolute -bottom-1 -top-1 w-px bg-ink opacity-35"
+                        style={{ left: `${(40 / maxHours) * 100}%` }}
+                      />
+                    </span>
+                    <span className={`tabular whitespace-nowrap text-right text-sm font-semibold ${over ? "text-danger" : ""}`}>
+                      {hoursShort(person.hours)}
+                    </span>
+                  </div>
+                );
+              })}
+              <div className="flex justify-between gap-2 text-xs text-muted">
+                <span>{t.team.line40}</span>
+                <span className="text-right">
+                  {team.people.some((p) => p.hours > 40)
+                    ? team.people
+                        .filter((p) => p.hours > 40)
+                        .map((p) => t.team.overtime(p.name.split(" ")[0], hoursShort(p.hours - 40)))
+                        .join(" · ")
+                    : t.team.nobodyOver}
+                </span>
+              </div>
+            </WhiteCard>
+          </>
+        ) : connected ? (
+          <EmptyCard title={t.team.noHours} body={t.team.noHoursBody} />
+        ) : null}
+
+        {view.periods.map((period) => (
+          <section key={`${period.periodStart}|${period.periodEnd}`} className="mt-4 flex flex-col gap-3">
+            <SectionTitle
+              action={
+                <span
+                  className={`rounded-full px-2.5 py-[3px] text-xs font-semibold ${
+                    period.status === "pending" ? "bg-chile text-ink" : "bg-sage-soft text-sage"
+                  }`}
+                >
+                  {period.status === "pending" ? t.team.pending : t.team.approved}
+                </span>
+              }
+            >
+              {t.team.payPeriod} · {rangeLabel(lang, period.periodStart, period.periodEnd)}
+            </SectionTitle>
+            <Footnote>{t.team.sunSat}</Footnote>
+            <div className="grid gap-3 lg:grid-cols-2">
+              {period.locations.map((block) => (
+                <LocationBlock
+                  key={block.locationId}
+                  block={block}
+                  status={period.status}
+                  periodStart={period.periodStart}
+                  periodEnd={period.periodEnd}
+                  lang={lang}
+                />
+              ))}
+            </div>
+          </section>
+        ))}
+
+        <Footnote>
+          {t.team.payNote} {t.team.readOnly}
+        </Footnote>
+      </Body>
     </>
   );
 }
 
 function LocationBlock({
   block,
-  status,
   periodStart,
   periodEnd,
+  lang,
 }: {
   block: LocationHoursBlock;
   status: TeamHoursStatus;
   periodStart: string;
   periodEnd: string;
+  lang: Lang;
 }) {
+  const t = dict(lang).team;
   const place = LOCATIONS[block.locationId];
-  const index = block.locationId === "glendale" ? "01" : "02";
-  const avondale = block.locationId === "avondale";
-
   return (
-    <div className="space-y-3">
-      <article className="overflow-hidden rounded-[1.75rem] border border-line bg-card shadow-[0_16px_40px_-24px_rgba(0,0,0,0.35)]">
-        <div className={`h-2 ${avondale ? "bg-chile" : "bg-ink"}`} />
-        <div className="p-5">
-          <div className="flex items-start justify-between gap-3">
-            <LocationDot id={block.locationId} />
-            <StatPill tone={status === "pending" ? "pending" : "ok"}>{status === "pending" ? "Pending" : "Approved"}</StatPill>
-          </div>
-          <p className="mt-4 text-[11px] font-bold uppercase tracking-[0.18em] text-muted">
-            {index} / {place.typeLabel}
-          </p>
-          <h3 className="font-display mt-1 text-[1.7rem] font-extrabold leading-none tracking-tight">
-            {place.shortName}
-          </h3>
-          <dl className="mt-5 grid grid-cols-3 gap-2 border-t border-line pt-4">
-            <Stat label="Hours" value={formatHourCount(block.hours)} />
-            <Stat label="Base pay" value={moneyExact(block.grossPayEstimate)} />
-            <Stat label="Labor %" value={block.laborPct == null ? "—" : pct(block.laborPct)} />
-          </dl>
-          <p className="mt-3 text-xs leading-5 text-muted">{squareSalesHint(block)}</p>
-          <p className="text-xs leading-5 text-muted">Base pay excludes overtime, tips, and taxes.</p>
-          <p className="mt-2 text-xs font-semibold leading-5 text-ink">This approval covers both locations.</p>
-        </div>
-      </article>
-
-      <ul className="space-y-3">
+    <div className="flex flex-col gap-3">
+      <WhiteCard className="p-4">
+        <p className="text-xs text-muted">{place.typeLabel === "Restaurant" ? (lang === "en" ? "Restaurant" : "Restaurante") : "Trailer"}</p>
+        <h3 className="text-xl font-semibold">{place.shortName}</h3>
+        <dl className="mt-3 grid grid-cols-3 gap-2 border-t border-[#f0f0f0] pt-3">
+          <Stat label={t.hours} value={hoursShort(block.hours)} />
+          <Stat label={t.basePay} value={money(block.grossPayEstimate)} />
+          <Stat label={t.laborPct} value={block.laborPct == null ? "—" : pct(block.laborPct)} />
+        </dl>
+        <p className="mt-3 text-xs text-muted">{squareSalesHint(block, t)}</p>
+        <p className="text-xs text-muted">{t.baseNote}</p>
+        <p className="mt-1 text-xs font-medium">{t.approvalBoth}</p>
+      </WhiteCard>
+      <ul className="flex flex-col gap-3">
         {block.employees.map((employee) => (
           <li key={employee.employeeId}>
-            <EmployeeCard employee={employee} periodStart={periodStart} periodEnd={periodEnd} />
+            <EmployeeCard employee={employee} periodStart={periodStart} periodEnd={periodEnd} lang={lang} />
           </li>
         ))}
       </ul>
@@ -147,34 +269,38 @@ function EmployeeCard({
   employee,
   periodStart,
   periodEnd,
+  lang,
 }: {
   employee: EmployeeHoursLine;
   periodStart: string;
   periodEnd: string;
+  lang: Lang;
 }) {
+  const t = dict(lang).team;
   const openCount = employee.openShifts.length || employee.segments.filter((segment) => segment.open).length;
   const openDates = new Set(employee.segments.filter((segment) => segment.open).map((segment) => segment.date));
   const showDays = employee.dateHours.length > 0 || employee.segments.length > 0;
   const showPunches = employee.segments.length > 0 || employee.openShifts.length > 0;
+  const punch = (value: string | null) => formatPunch(value, lang);
 
   return (
-    <article className="rounded-3xl border border-line bg-card p-4 shadow-[0_12px_32px_-20px_rgba(0,0,0,0.3)]">
+    <article className="rounded-[22px] bg-card p-4">
       <div className="flex items-start gap-3">
         <span
           aria-hidden
-          className="flex h-12 w-12 shrink-0 items-center justify-center rounded-full bg-chile text-sm font-extrabold tracking-tight text-ink"
+          className="grid h-11 w-11 shrink-0 place-items-center rounded-full bg-chile text-[13px] font-semibold text-ink"
         >
           {initials(employee.employeeName)}
         </span>
         <div className="min-w-0 flex-1">
-          <p className="truncate text-base font-extrabold leading-tight">{employee.employeeName}</p>
-          <p className="mt-0.5 text-xs leading-5 text-muted">
-            {formatHourCount(employee.hours)} hrs · current rate {moneyExact(employee.hourlyRate)}/hr
+          <p className="truncate text-[15px] font-semibold leading-tight">{employee.employeeName}</p>
+          <p className="mt-0.5 text-[13px] text-muted">
+            {t.rateLine(formatHourCount(employee.hours), moneyExact(employee.hourlyRate))}
           </p>
         </div>
-        <p className="tabular shrink-0 text-lg font-extrabold leading-none">{moneyExact(employee.grossPayEstimate)}</p>
+        <p className="tabular shrink-0 text-base font-semibold">{money(employee.grossPayEstimate)}</p>
       </div>
-      <p className="mt-3 text-xs text-muted">Rates applied {formatRates(employee.appliedHourlyRates)}</p>
+      <p className="mt-2 text-xs text-muted">{t.ratesApplied(formatRates(employee.appliedHourlyRates))}</p>
 
       {showDays ? (
         <DayStrip
@@ -182,55 +308,51 @@ function EmployeeCard({
           periodEnd={periodEnd}
           hoursByDate={new Map(employee.dateHours.map((day) => [day.date, day.hours]))}
           openDates={openDates}
+          lang={lang}
         />
       ) : null}
 
       {openCount > 0 ? (
-        <div className="mt-3">
-          <StatPill tone="pending">
-            {openCount === 1 ? "Open shift" : `${openCount} open shifts`} · not counted
-          </StatPill>
-        </div>
+        <p className="mt-3 inline-flex rounded-full bg-chile px-2.5 py-1 text-xs font-semibold text-ink">
+          {t.openShifts(openCount)}
+        </p>
       ) : null}
 
       {showPunches ? (
-        <details className="mt-3 rounded-2xl bg-paper-2 px-3">
-          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-bold text-ink">Punches</summary>
-          <ul className="space-y-2 pb-3">
+        <details className="mt-3 rounded-2xl bg-paper px-3">
+          <summary className="flex min-h-11 cursor-pointer items-center text-sm font-semibold">{t.punches}</summary>
+          <ul className="flex flex-col gap-2 pb-3">
             {employee.segments.map((segment) => (
-              <li
-                key={`${segment.shiftId}|${segment.date}`}
-                className="rounded-2xl bg-card px-3 py-2.5 text-xs leading-5 text-muted"
-              >
+              <li key={`${segment.shiftId}|${segment.date}`} className="rounded-2xl bg-card px-3 py-2.5 text-xs leading-5 text-muted">
                 {segment.open ? (
                   <>
-                    <p className="font-bold text-ink">Open shift</p>
+                    <p className="font-semibold text-ink">{t.openShift}</p>
                     <p>
-                      {formatShortDate(segment.date)} · {formatPunch(segment.clockIn)} · not counted
+                      {shortDate(lang, segment.date)} · {punch(segment.clockIn)} · {t.notCounted}
                     </p>
                   </>
                 ) : (
                   <>
-                    <p className="font-bold text-ink">{formatShortDate(segment.date)}</p>
+                    <p className="font-semibold text-ink">{shortDate(lang, segment.date)}</p>
                     <p>
-                      {formatPunch(segment.clockIn)}–{formatPunch(segment.clockOut)} · {formatHourCount(segment.hours)} hrs
+                      {punch(segment.clockIn)}–{punch(segment.clockOut)} · {formatHourCount(segment.hours)} h
                       {segment.breaks.length > 0
-                        ? ` · Break ${segment.breaks.map((brk) => `${formatPunch(brk.start)}–${formatPunch(brk.end)}`).join(", ")}`
+                        ? ` · ${t.breakAt(segment.breaks.map((brk) => `${punch(brk.start)}–${punch(brk.end)}`).join(", "))}`
                         : ""}
                     </p>
                   </>
                 )}
-                {unpaidBreakNote(segment) ? <p>{unpaidBreakNote(segment)}</p> : null}
+                {breakNote(segment, t) ? <p>{breakNote(segment, t)}</p> : null}
               </li>
             ))}
           </ul>
           {employee.openShifts.length > 0 ? (
             <div className="pb-3">
-              <p className="text-xs font-bold text-ink">Open shifts</p>
-              <ul className="mt-1 space-y-1">
+              <p className="text-xs font-semibold">{t.openShift}</p>
+              <ul className="mt-1 flex flex-col gap-1">
                 {employee.openShifts.map((shift) => (
                   <li key={shift.shiftId} className="text-xs text-muted">
-                    {shift.shiftId} · clock in {formatPunch(shift.clockIn)} · not counted
+                    {shift.shiftId} · {t.clockInAt(punch(shift.clockIn))} · {t.notCounted}
                   </li>
                 ))}
               </ul>
@@ -247,15 +369,18 @@ function DayStrip({
   periodEnd,
   hoursByDate,
   openDates,
+  lang,
 }: {
   periodStart: string;
   periodEnd: string;
   hoursByDate: Map<string, number>;
   openDates: Set<string>;
+  lang: Lang;
 }) {
+  const t = dict(lang).team;
   const dates = periodDates(periodStart, periodEnd);
   return (
-    <div className="mt-3 rounded-2xl bg-paper-2 p-2" role="list" aria-label="Hours by day">
+    <div className="mt-3 rounded-2xl bg-paper p-1.5" role="list" aria-label={t.hoursByDay}>
       <div className="grid grid-cols-7 gap-1">
         {dates.map((date) => {
           const hours = hoursByDate.get(date) ?? 0;
@@ -264,12 +389,12 @@ function DayStrip({
             <div
               key={date}
               role="listitem"
-              aria-label={`${formatShortDate(date)}, ${hours > 0 ? `${formatHourCount(hours)} hours` : "no hours"}${open ? ", open shift" : ""}`}
+              aria-label={`${shortDate(lang, date)}, ${hours > 0 ? `${formatHourCount(hours)} h` : t.noHoursDay}${open ? `, ${t.openShift}` : ""}`}
               className={`rounded-xl px-0.5 py-1.5 text-center ${open ? "bg-chile" : "bg-card"}`}
             >
-              <p className="text-[10px] font-bold uppercase tracking-wide text-muted">{weekdayLabel(date)}</p>
-              <p className="text-[10px] font-semibold text-ink/70">{Number(date.slice(8))}</p>
-              <p className={`tabular text-[11px] font-extrabold leading-tight ${hours > 0 ? "text-ink" : "text-muted"}`}>
+              <p className="text-[10px] font-semibold uppercase text-muted">{weekdayShortName(lang, date).slice(0, 2)}</p>
+              <p className="text-[10px] text-muted">{dayOfMonth(date)}</p>
+              <p className={`tabular text-[11px] font-semibold leading-tight ${hours > 0 ? "text-ink" : "text-muted"}`}>
                 {hours > 0 ? compactHours(hours) : "—"}
               </p>
             </div>
@@ -283,27 +408,34 @@ function DayStrip({
 function Stat({ label, value }: { label: string; value: string }) {
   return (
     <div className="min-w-0">
-      <dt className="text-[10px] font-bold uppercase tracking-wide text-muted">{label}</dt>
-      <dd className="font-display tabular mt-1 break-words text-[1.05rem] font-extrabold leading-tight tracking-tight">
-        {value}
-      </dd>
+      <dt className="text-xs text-muted">{label}</dt>
+      <dd className="tabular mt-0.5 text-base font-semibold">{value}</dd>
     </div>
   );
 }
 
-function squareSalesHint(block: LocationHoursBlock): string {
-  if (block.squareSales <= 0) {
-    return "No Square sales on file for these dates";
-  }
+function squareSalesHint(block: LocationHoursBlock, t: Dict["team"]): string {
+  if (block.squareSales <= 0) return t.noSquare;
   const coverage =
-    block.salesDaysOnFile === block.periodDays
-      ? `${block.periodDays} days`
-      : `${block.salesDaysOnFile} of ${block.periodDays} days on file`;
-  return `${moneyExact(block.squareSales)} gross · ${coverage}`;
+    block.salesDaysOnFile === block.periodDays ? t.daysAll(block.periodDays) : t.daysSome(block.salesDaysOnFile, block.periodDays);
+  return t.squareHint(money(block.squareSales), coverage);
+}
+
+/** Same rules as unpaidBreakNote in lib/employee-hours, translated. */
+function breakNote(
+  segment: Pick<EmployeeHoursSegment, "unpaidBreakMinutes" | "breakTimesRecorded">,
+  t: Dict["team"],
+): string | null {
+  if (!segment.breakTimesRecorded) {
+    return segment.unpaidBreakMinutes > 0
+      ? `${t.unpaidBreak(segment.unpaidBreakMinutes)} ${t.breaksNotRecorded}`
+      : t.breaksNotRecorded;
+  }
+  return segment.unpaidBreakMinutes > 0 ? t.unpaidBreak(segment.unpaidBreakMinutes) : null;
 }
 
 function formatHourCount(hours: number): string {
-  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 6 }).format(hours);
+  return new Intl.NumberFormat("en-US", { maximumFractionDigits: 2 }).format(hours);
 }
 
 function compactHours(hours: number): string {
@@ -315,12 +447,16 @@ function formatRates(rates: number[]): string {
   return rates.map((rate) => moneyExact(rate)).join(", ");
 }
 
-function formatPunch(value: string | null): string {
+function formatPunch(value: string | null, lang: Lang): string {
   if (!value) return "—";
   if (/^\d{2}:\d{2}/.test(value) && !value.includes("T")) return value.slice(0, 5);
   const parsed = new Date(value);
   if (Number.isNaN(parsed.getTime())) return value;
-  return formatTime(parsed);
+  return timeLabel(lang, parsed);
+}
+
+function shortDate(lang: Lang, iso: string): string {
+  return `${weekdayShortName(lang, iso)} ${dayOfMonth(iso)}`;
 }
 
 function initials(name: string): string {
@@ -330,10 +466,11 @@ function initials(name: string): string {
   return `${parts[0][0] ?? ""}${parts[parts.length - 1][0] ?? ""}`.toUpperCase();
 }
 
-function weekdayLabel(iso: string): string {
-  return new Intl.DateTimeFormat("en-US", { weekday: "short", timeZone: "UTC" })
-    .format(utcNoon(iso))
-    .slice(0, 2);
+/** "Rosa Martínez" → "Rosa M." */
+function shortName(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length < 2) return name;
+  return `${parts[0]} ${parts[parts.length - 1][0]}.`;
 }
 
 function periodDates(start: string, end: string): string[] {
@@ -344,28 +481,4 @@ function periodDates(start: string, end: string): string[] {
     cursor = shiftIsoDate(cursor, 1);
   }
   return dates;
-}
-
-function formatPayPeriod(start: string, end: string): string {
-  const startDate = utcNoon(start);
-  const endDate = utcNoon(end);
-  const sameYear = startDate.getUTCFullYear() === endDate.getUTCFullYear();
-  const startText = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    timeZone: "UTC",
-    ...(sameYear ? {} : { year: "numeric" }),
-  }).format(startDate);
-  const endText = new Intl.DateTimeFormat("en-US", {
-    month: "short",
-    day: "numeric",
-    year: "numeric",
-    timeZone: "UTC",
-  }).format(endDate);
-  return `${startText} – ${endText}`;
-}
-
-function utcNoon(iso: string): Date {
-  const [year, month, day] = iso.split("-").map(Number);
-  return new Date(Date.UTC(year, month - 1, day, 12));
 }

@@ -1,16 +1,11 @@
 import type { Metadata, Viewport } from "next";
-import { Barlow_Condensed, Montserrat } from "next/font/google";
+import { Geist } from "next/font/google";
 import "./globals.css";
+import { getLang } from "@/lib/lang";
 
-const montserrat = Montserrat({
-  variable: "--font-montserrat",
+const geist = Geist({
+  variable: "--font-geist",
   subsets: ["latin"],
-});
-
-const barlow = Barlow_Condensed({
-  variable: "--font-barlow",
-  subsets: ["latin"],
-  weight: ["700", "800", "900"],
 });
 
 export const metadata: Metadata = {
@@ -42,14 +37,15 @@ export const viewport: Viewport = {
   initialScale: 1,
   maximumScale: 1,
   viewportFit: "cover",
-  themeColor: "#ffc645",
+  themeColor: "#141414",
 };
 
-export default function RootLayout({ children }: LayoutProps<"/">) {
+export default async function RootLayout({ children }: LayoutProps<"/">) {
+  const lang = await getLang();
   return (
     <html
-      lang="en"
-      className={`${montserrat.variable} ${barlow.variable} h-full antialiased`}
+      lang={lang}
+      className={`${geist.variable} h-full antialiased`}
     >
       <body className="min-h-full bg-paper font-sans text-ink">{children}</body>
     </html>

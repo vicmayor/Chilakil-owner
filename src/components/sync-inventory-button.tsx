@@ -35,12 +35,12 @@ export function SyncInventoryButton() {
         type="button"
         onClick={sync}
         disabled={pending}
-        className="inline-flex items-center justify-center gap-1.5 text-sm font-extrabold text-ink disabled:opacity-60"
+        className="c2-tap inline-flex min-h-11 items-center justify-center gap-1.5 rounded-full bg-panel-2 px-4 text-[13px] font-semibold text-white disabled:opacity-60"
       >
         <RefreshCw size={15} className={pending ? "animate-spin" : ""} aria-hidden />
         {pending ? "Syncing…" : "Sync now"}
       </button>
-      {message ? <p className="text-xs font-bold text-ink">{message}</p> : null}
+      {message ? <p role="status" className="text-xs text-panel-muted">{message}</p> : null}
     </div>
   );
 }
