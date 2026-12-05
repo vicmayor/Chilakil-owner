@@ -1,4 +1,5 @@
 import type { LocationScope } from "@/lib/location";
+import { EXTRA } from "@/lib/i18n-extra";
 
 /** Spanish first. English is a full translation, not a fallback. */
 export const LANGS = ["es", "en"] as const;
@@ -219,6 +220,7 @@ const es = {
     note: (out: number, low: number) => `Se terminó ${out} · queda poco ${low}`,
   },
   weekdaysShort: ["D", "L", "M", "M", "J", "V", "S"],
+  ...EXTRA.es,
 };
 
 export type Dict = typeof es;
@@ -427,6 +429,7 @@ const en: Dict = {
     note: (out, low) => `${out} out · ${low} running low`,
   },
   weekdaysShort: ["S", "M", "T", "W", "T", "F", "S"],
+  ...EXTRA.en,
 };
 
 export const DICTS: Record<Lang, Dict> = { es, en };
@@ -490,6 +493,51 @@ export function timeLabel(lang: Lang, date: Date): string {
     hour: "numeric",
     minute: "2-digit",
   }).format(date);
+}
+
+/** "hace 5 min" / "5m ago". */
+export function relativeAgo(lang: Lang, dt: Date, now = new Date()): string {
+  const t = DICTS[lang].ui;
+  const mins = Math.round((now.getTime() - dt.getTime()) / 60_000);
+  if (mins < 1) return t.justNow;
+  if (mins < 60) return t.minutesAgo(mins);
+  const hours = Math.round(mins / 60);
+  if (hours < 24) return t.hoursAgo(hours);
+  return t.daysAgo(Math.round(hours / 24));
+}
+
+/** "vie 6 dic" / "Fri, Dec 6". */
+export function shortDate(lang: Lang, iso: string): string {
+  return new Intl.DateTimeFormat(intlLocale(lang), {
+    weekday: "short",
+    month: "short",
+    day: "numeric",
+    timeZone: "UTC",
+  })
+    .format(utcNoon(iso))
+    .replace(/\./g, "");
+}
+
+export function expenseCategoryName(lang: Lang, category: string): string {
+  const map = DICTS[lang].categories;
+  return category in map ? map[category as keyof typeof map] : category;
+}
+
+export function platformName(lang: Lang, platform: string): string {
+  const map = DICTS[lang].platforms;
+  return platform in map ? map[platform as keyof typeof map] : platform;
+}
+
+export function placeTitle(lang: Lang, id: string): string {
+  const t = DICTS[lang].ui;
+  if (id === "avondale") return t.avondalePlace;
+  if (id === "glendale") return t.glendalePlace;
+  return id;
+}
+
+export function inventoryGroupName(lang: Lang, label: string): string {
+  const groups = DICTS[lang].inventory.groups;
+  return label in groups ? groups[label as keyof typeof groups] : label;
 }
 
 /** "2 dic, 7:12 a. m." / "Dec 2, 7:12 AM" in Phoenix. */

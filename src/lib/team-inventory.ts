@@ -100,12 +100,12 @@ const NEEDED_BY_LABELS: Record<Exclude<InventoryNeededBy, null>, string> = {
 };
 
 /** Unknown quantity stays "Sin contar". A real zero stays zero. Unit null is "desconocido". */
-export function quantityLabel(quantity: number | null, unit: InventoryUnit): string {
-  if (quantity == null) return "Sin contar";
+export function quantityLabel(quantity: number | null, unit: InventoryUnit, lang: "es" | "en" = "es"): string {
+  if (quantity == null) return lang === "en" ? "Not counted" : "Sin contar";
   const qty = formatQuantity(quantity);
-  if (unit === "piece") return `${qty} pzas`;
+  if (unit === "piece") return lang === "en" ? `${qty} pcs` : `${qty} pzas`;
   if (unit === "lb") return `${qty} lb`;
-  return `${qty} desconocido`;
+  return lang === "en" ? `${qty} unknown` : `${qty} desconocido`;
 }
 
 export function statusLabel(status: InventoryStatus): string {
@@ -272,13 +272,25 @@ export type InventoryRecentAlert = {
 /** Low and out only. Each line names its location. Times come from lastUpdatedAt. */
 export function recentInventoryAlerts(
   blocks: { locationId: LocationId; items: InventoryItemView[] }[],
+  lang: "es" | "en" = "en",
 ): InventoryRecentAlert[] {
   const rows: { key: string; at: string | null; line: string }[] = [];
   for (const block of blocks) {
     for (const item of block.items) {
       if (item.status !== "low" && item.status !== "out") continue;
-      const phrase = item.status === "out" ? "Out of stock" : "Running low";
-      const when = item.lastUpdatedAt ? formatPhoenixAt(item.lastUpdatedAt) : "time unknown";
+      const phrase =
+        item.status === "out"
+          ? lang === "es"
+            ? "Se terminó"
+            : "Out of stock"
+          : lang === "es"
+            ? "Queda poco"
+            : "Running low";
+      const when = item.lastUpdatedAt
+        ? formatPhoenixAt(item.lastUpdatedAt)
+        : lang === "es"
+          ? "hora desconocida"
+          : "time unknown";
       rows.push({
         key: `${block.locationId}|${item.itemId}`,
         at: item.lastUpdatedAt,

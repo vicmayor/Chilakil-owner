@@ -14,7 +14,7 @@ import { shiftIsoDate } from "@/lib/dates";
 import type { EmployeeHoursLine, EmployeeHoursSegment, EmployeeHoursView, LocationHoursBlock } from "@/lib/employee-hours";
 import { money, moneyExact, pct } from "@/lib/format";
 import { isCombinedScope, LOCATIONS, type LocationScope } from "@/lib/location";
-import { buildTeamNow, hoursMinutes, hoursShort } from "@/lib/team-now";
+import { buildTeamNow, hoursMinutes, hoursShort, showLivePulse } from "@/lib/team-now";
 import {
   dayOfMonth,
   dict,
@@ -56,7 +56,10 @@ export function EmployeeHoursScreen({
         <PanelHero
           label={
             <span className="inline-flex items-center gap-2">
-              <span className="c2-live h-2 w-2 rounded-full bg-good-on-panel" aria-hidden />
+              <span
+                className={`h-2 w-2 rounded-full ${showLivePulse(team.onShift.length) ? "c2-live bg-good-on-panel" : "bg-panel-3"}`}
+                aria-hidden
+              />
               {t.team.onShiftNow} · {scopeName(lang, scope)}
             </span>
           }

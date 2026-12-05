@@ -3,6 +3,7 @@
 import { useState } from "react";
 import { useFormStatus } from "react-dom";
 import { approveMessage, rejectMessage, saveDraft } from "@/app/actions/messages";
+import { dict, type Lang } from "@/lib/i18n";
 
 function BusyButton({
   children,
@@ -28,42 +29,39 @@ export function MessageActions({
 }: {
   id: string;
   initialReply: string;
-  lang: "en" | "es";
+  lang: Lang;
 }) {
   const [reply, setReply] = useState(initialReply);
-  const t =
-    lang === "es"
-      ? { approve: "Aprobar y enviar", edit: "Guardar borrador", reject: "Rechazar", reply: "Respuesta" }
-      : { approve: "Approve & send", edit: "Save draft", reject: "Reject", reply: "Reply" };
+  const t = dict(lang).messages;
 
   return (
     <form className="mt-3 space-y-3">
       <input type="hidden" name="id" value={id} />
       <label className="block">
-        <span className="text-xs font-semibold uppercase tracking-wide text-muted">{t.reply}</span>
+        <span className="text-[13px] font-medium text-muted">{t.reply}</span>
         <textarea
           name="reply"
           value={reply}
-          onChange={(e) => setReply(e.target.value)}
+          onChange={(event) => setReply(event.target.value)}
           required
-          className="mt-1 w-full rounded-2xl border border-line bg-paper-2 px-3 py-3 text-[15px] leading-6 outline-none ring-ink/20 focus:ring-2"
+          className="mt-1 w-full rounded-[22px] border border-line bg-paper px-3 py-3 text-[15px] leading-6 outline-none focus:ring-2 focus:ring-chile"
         />
       </label>
       <BusyButton
         formAction={approveMessage}
-        className="flex w-full items-center justify-center rounded-full bg-chile text-sm font-bold text-ink"
+        className="c2-tap flex w-full items-center justify-center rounded-full bg-ink text-[15px] font-semibold text-chile"
       >
         {t.approve}
       </BusyButton>
       <BusyButton
         formAction={saveDraft}
-        className="flex w-full items-center justify-center rounded-full border border-line bg-card text-sm font-bold"
+        className="c2-tap flex w-full items-center justify-center rounded-full border border-line bg-card text-sm font-semibold"
       >
-        {t.edit}
+        {t.saveDraft}
       </BusyButton>
       <BusyButton
         formAction={rejectMessage}
-        className="flex w-full items-center justify-center rounded-full bg-danger-soft text-sm font-bold text-danger"
+        className="c2-tap flex w-full items-center justify-center rounded-full bg-danger-soft text-sm font-semibold text-danger"
       >
         {t.reject}
       </BusyButton>

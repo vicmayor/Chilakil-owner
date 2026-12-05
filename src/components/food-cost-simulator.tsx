@@ -5,6 +5,8 @@ import { useRouter } from "next/navigation";
 import { saveFoodCostWorkbook } from "@/app/actions/food-cost";
 import { LocationDot } from "@/components/ui";
 import { moneyExact, pct } from "@/lib/format";
+import { dict, type Lang } from "@/lib/i18n";
+import { localizeStored } from "@/lib/stored-copy";
 import { LOCATIONS, type LocationId } from "@/lib/location";
 import {
   MAX_MONEY_INPUT,
@@ -127,7 +129,7 @@ function toInput(location: SimulatorLocation): FoodCostInput {
   };
 }
 
-export function FoodCostSimulator({ locations }: { locations: SimulatorLocation[] }) {
+export function FoodCostSimulator({ locations, lang }: { locations: SimulatorLocation[]; lang: Lang }) {
   const router = useRouter();
   const [pending, start] = useTransition();
   const [savingId, setSavingId] = useState<LocationId | null>(null);
@@ -159,7 +161,7 @@ export function FoodCostSimulator({ locations }: { locations: SimulatorLocation[
     const location = saved.find((entry) => entry.locationId === locationId);
     const draft = drafts[locationId];
     if (!location || !draft) return;
-    const payload = payloadFor(location, draft);
+    const payload = payloadFor(location, draft, lang);
     if (!payload.ok) {
       setErrors((current) => ({ ...current, [locationId]: payload.error }));
       return;
@@ -169,7 +171,7 @@ export function FoodCostSimulator({ locations }: { locations: SimulatorLocation[
       const result = await saveFoodCostWorkbook(payload.data);
       setSavingId(null);
       if (!result.ok) {
-        setErrors((current) => ({ ...current, [locationId]: result.error }));
+        setErrors((current) => ({ ...current, [locationId]: foodServerError(lang, result.error) }));
         return;
       }
       setSaved((current) =>
@@ -181,19 +183,13 @@ export function FoodCostSimulator({ locations }: { locations: SimulatorLocation[
     });
   }
 
+  const t = dict(lang).food;
   return (
     <div className="space-y-4">
-      <section className="rounded-2xl border border-ink bg-chile px-4 py-4 text-ink">
-        <h2 className="text-base font-extrabold">Cost simulator</h2>
-        <p className="mt-1 text-sm leading-5">
-          Change a unit cost, an add-on price, or a selling price. Recipe cost, food cost %, profit, and
-          the suggested price update here. Nothing is written until you tap Save on that kitchen.
-        </p>
-        {locations.length > 1 ? (
-          <p className="mt-2 text-sm leading-5">
-            Glendale and Avondale each keep their own workbook. A what-if in one kitchen stays there.
-          </p>
-        ) : null}
+      <section className="rounded-[22px] border border-ink bg-chile px-4 py-4 text-ink">
+        <h2 className="text-base font-extrabold">{t.simulator}</h2>
+        <p className="mt-1 text-sm leading-5">{t.simulatorBody}</p>
+        {locations.length > 1 ? <p className="mt-2 text-sm leading-5">{t.separateBooks}</p> : null}
       </section>
 
       {locations.map((location) => {
@@ -228,6 +224,7 @@ export function FoodCostSimulator({ locations }: { locations: SimulatorLocation[
             }
             onReset={() => resetLocation(location.locationId)}
             onSave={() => saveLocation(location.locationId)}
+            lang={lang}
           />
         );
       })}
@@ -247,6 +244,7 @@ function KitchenSimulator({
   onAddonPrice,
   onReset,
   onSave,
+  lang,
 }: {
   location: SimulatorLocation;
   draft: LocationDraft;
@@ -259,12 +257,14 @@ function KitchenSimulator({
   onAddonPrice: (sourceKey: string, value: string) => void;
   onReset: () => void;
   onSave: () => void;
+  lang: Lang;
 }) {
   const parsed = parsedDraft(location, draft);
   const report = buildFoodCostReport(withFoodCostEdits(toInput(location), parsed.edits));
   const proteins = location.ingredients.filter(isProteinAddon);
   const otherIngredients = location.ingredients.filter((row) => !isProteinAddon(row));
-  const name = LOCATIONS[location.locationId].name;
+  const name = LOCATIONS[location.locationId].shortName;
+  const t = dict(lang).food;
   const workbookDirty = location.ingredients.some((row) => {
     const cost = parsed.costs.get(row.sourceKey);
     const addon = parsed.addonPrices.get(row.sourceKey);
@@ -287,13 +287,10 @@ function KitchenSimulator({
       </h3>
 
       <div className="rounded-2xl border border-line bg-card p-4">
-        <h4 className="text-sm font-semibold">Protein add-ons</h4>
-        <p className="mt-1 text-xs leading-5 text-muted">
-          From this kitchen’s workbook. Portion cost follows the unit cost. Suggested plate price uses the{" "}
-          {targetLabel} target.
-        </p>
+        <h4 className="text-sm font-semibold">{t.proteins}</h4>
+        <p className="mt-1 text-xs leading-5 text-muted">{t.proteinsBody(targetLabel)}</p>
         {proteins.length === 0 ? (
-          <p className="mt-3 text-sm text-muted">This kitchen has no protein add-on rows in the workbook.</p>
+          <p className="mt-3 text-sm text-muted">{t.noProteins}</p>
         ) : (
           <ul className="mt-3 space-y-3">
             {proteins.map((ingredient) => {
@@ -315,22 +312,22 @@ function KitchenSimulator({
                 >
                   <p className="font-semibold">{ingredient.name}</p>
                   <p className="text-xs text-muted">
-                    {qtyLabel(ingredient.portionQty ?? 0)} {ingredient.unit} portion
+                    {t.portionLine(qtyLabel(ingredient.portionQty ?? 0), ingredient.unit)}
                   </p>
                   <div className="mt-2 grid grid-cols-2 gap-2">
-                    <MoneyField
+                    <MoneyField lang={lang}
                       id={`${location.locationId}-cost-${ingredient.sourceKey}`}
                       label={`${ingredient.name} cost per ${ingredient.unit}`}
-                      caption={`Per ${ingredient.unit}`}
+                      caption={t.perUnit(ingredient.unit)}
                       value={draft.costs[ingredient.sourceKey] ?? ""}
                       invalid={unitInvalid}
                       dirty={unitDirty}
                       onChange={(value) => onCost(ingredient.sourceKey, value)}
                     />
-                    <MoneyField
+                    <MoneyField lang={lang}
                       id={`${location.locationId}-addon-${ingredient.sourceKey}`}
                       label={`${ingredient.name} add-on price`}
-                      caption="Add-on price"
+                      caption={t.addonPrice}
                       value={draft.addonPrices[ingredient.sourceKey] ?? ""}
                       invalid={addonInvalid}
                       dirty={addonDirty}
@@ -338,16 +335,16 @@ function KitchenSimulator({
                     />
                   </div>
                   <div className="mt-2 grid grid-cols-3 gap-2">
-                    <Stat label="Portion cost" value={portionCost == null ? "—" : moneyExact(portionCost)} />
-                    <Stat label="Food cost" value={addonPct == null ? "—" : pct(addonPct)} tone={over ? "text-warn" : "text-sage"} />
+                    <Stat label={t.portionCost} value={portionCost == null ? "—" : moneyExact(portionCost)} />
+                    <Stat label={t.foodCost} value={addonPct == null ? "—" : pct(addonPct)} tone={over ? "text-warn" : "text-sage"} />
                     <Stat
-                      label="Keeps"
+                      label={t.keeps}
                       value={portionCost == null || addon == null ? "—" : moneyExact(addon - portionCost)}
                     />
                   </div>
                   {unitDirty ? (
                     <p className="mt-2 text-xs text-muted">
-                      Saved unit cost {ingredient.costPerUnit == null ? "blank" : moneyExact(ingredient.costPerUnit)}
+                      {t.savedUnit(ingredient.costPerUnit == null ? t.blank : moneyExact(ingredient.costPerUnit))}
                     </p>
                   ) : null}
                 </li>
@@ -357,7 +354,7 @@ function KitchenSimulator({
         )}
       </div>
 
-      <h4 className="px-1 text-sm font-semibold">Menu prices</h4>
+      <h4 className="px-1 text-sm font-semibold">{t.menuPrices}</h4>
       {location.items.map((item) => {
         const row = report.menu.find((entry) => entry.sourceKey === item.sourceKey);
         const priceInvalid = parsed.invalidKeys.includes(`price:${item.sourceKey}`);
@@ -369,10 +366,10 @@ function KitchenSimulator({
             <p className="text-[11px] font-semibold uppercase tracking-wide text-muted">{item.category}</p>
             <h5 className="font-display text-lg font-extrabold leading-tight">{item.name}</h5>
             <div className="mt-3">
-              <MoneyField
+              <MoneyField lang={lang}
                 id={`${location.locationId}-price-${item.sourceKey}`}
                 label={`${item.name} selling price`}
-                caption="Selling price"
+                caption={t.sellingPrice}
                 value={draft.prices[item.sourceKey] ?? ""}
                 invalid={priceInvalid}
                 dirty={priceDirty}
@@ -380,17 +377,17 @@ function KitchenSimulator({
               />
               {priceDirty ? (
                 <p className="mt-1 text-xs text-muted">
-                  Saved sell {item.price == null ? "blank" : moneyExact(item.price)}
+                  {t.savedSell(item.price == null ? t.blank : moneyExact(item.price))}
                 </p>
               ) : null}
             </div>
             <div className={`mt-3 rounded-xl px-3 py-3 ${over ? "bg-chile text-ink" : "bg-paper-2"}`} aria-live="polite">
               <div className="grid grid-cols-2 gap-2">
-                <Stat label="Recipe cost" value={row?.menuCost == null ? "—" : moneyExact(row.menuCost)} />
-                <Stat label="Food cost" value={row?.foodCostPct == null ? "—" : pct(row.foodCostPct)} tone={over ? "text-warn" : "text-sage"} />
-                <Stat label="Gross profit" value={row?.grossProfit == null ? "—" : moneyExact(row.grossProfit)} />
+                <Stat label={t.recipeCost} value={row?.menuCost == null ? "—" : moneyExact(row.menuCost)} />
+                <Stat label={t.foodCost} value={row?.foodCostPct == null ? "—" : pct(row.foodCostPct)} tone={over ? "text-warn" : "text-sage"} />
+                <Stat label={t.grossProfit} value={row?.grossProfit == null ? "—" : moneyExact(row.grossProfit)} />
                 <Stat
-                  label={`Suggest @ ${targetLabel}`}
+                  label={t.suggest(targetLabel)}
                   value={row?.suggestedPrice == null ? "—" : moneyExact(row.suggestedPrice)}
                   emphasis
                 />
@@ -402,18 +399,15 @@ function KitchenSimulator({
 
       {report.plates.length > 0 ? (
         <div className="rounded-2xl border border-line bg-card p-4">
-          <h4 className="text-sm font-semibold">Item + protein</h4>
-          <p className="mt-1 text-xs text-muted">
-            Sell price is the menu price plus the add-on. Cost is the base plus that protein portion.
-          </p>
+          <h4 className="text-sm font-semibold">{t.itemProtein}</h4>
+          <p className="mt-1 text-xs text-muted">{t.itemProteinBody}</p>
           <ul className="mt-3 divide-y divide-line">
             {report.plates.map((plate) => (
               <li key={plate.label} className="flex items-start justify-between gap-3 py-3">
                 <div>
                   <p className="text-sm font-semibold">{plate.label}</p>
                   <p className="text-xs text-muted">
-                    Sell {moneyExact(plate.sellPrice)} · cost {moneyExact(plate.totalCost)} · profit{" "}
-                    {moneyExact(plate.profit)}
+                    {t.plateLine(moneyExact(plate.sellPrice), moneyExact(plate.totalCost), moneyExact(plate.profit))}
                   </p>
                 </div>
                 <p className={`tabular text-sm font-extrabold ${plate.foodCostPct > location.targetFoodCostPct ? "text-warn" : "text-sage"}`}>
@@ -426,7 +420,7 @@ function KitchenSimulator({
       ) : null}
 
       <details className="rounded-2xl border border-line bg-card p-4">
-        <summary className="min-h-11 cursor-pointer text-sm font-semibold">Other ingredient unit costs</summary>
+        <summary className="min-h-11 cursor-pointer text-sm font-semibold">{t.otherCosts}</summary>
         <ul className="mt-2 divide-y divide-line">
           {otherIngredients.map((ingredient) => {
             const unit = parsed.costs.get(ingredient.sourceKey);
@@ -436,9 +430,9 @@ function KitchenSimulator({
               <li key={ingredient.sourceKey} className="flex items-center justify-between gap-3 py-3">
                 <div className="min-w-0">
                   <p className="text-sm font-medium">{ingredient.name}</p>
-                  <p className="text-xs text-muted">per {ingredient.unit}</p>
+                  <p className="text-xs text-muted">{t.per(ingredient.unit)}</p>
                 </div>
-                <MoneyField
+                <MoneyField lang={lang}
                   id={`${location.locationId}-other-${ingredient.sourceKey}`}
                   label={`${ingredient.name} cost per ${ingredient.unit}`}
                   value={draft.costs[ingredient.sourceKey] ?? ""}
@@ -453,7 +447,7 @@ function KitchenSimulator({
       </details>
 
       {error ? <p className="rounded-xl bg-danger-soft px-3 py-2 text-sm text-danger">{error}</p> : null}
-      {justSaved ? <p className="text-sm font-semibold text-sage">Saved to this kitchen’s workbook.</p> : null}
+      {justSaved ? <p className="text-sm font-semibold text-sage">{t.saved}</p> : null}
 
       <div className="grid grid-cols-2 gap-2">
         <button
@@ -462,7 +456,7 @@ function KitchenSimulator({
           disabled={pending || !workbookDirty}
           className="rounded-full border border-ink bg-card px-3 text-sm font-bold disabled:opacity-50"
         >
-          Reset
+          {t.reset}
         </button>
         <button
           type="button"
@@ -470,13 +464,13 @@ function KitchenSimulator({
           disabled={pending || !canSave}
           className="rounded-full bg-chile px-3 text-sm font-bold text-ink disabled:opacity-50"
         >
-          {saving ? "Saving…" : `Save ${LOCATIONS[location.locationId].shortName}`}
+          {saving ? t.saving : t.save(LOCATIONS[location.locationId].shortName)}
         </button>
       </div>
       <p className="px-1 text-xs text-muted">
-        Save writes {LOCATIONS[location.locationId].shortName} only. Blank cells stay blank.
+        {t.saveHint(LOCATIONS[location.locationId].shortName)}
       </p>
-      {location.caveat ? <p className="px-1 text-xs text-muted">{location.caveat}</p> : null}
+      {location.caveat ? <p className="px-1 text-xs text-muted">{localizeStored(lang, location.caveat)}</p> : null}
     </section>
   );
 }
@@ -489,6 +483,7 @@ function MoneyField({
   invalid,
   dirty,
   onChange,
+  lang = "es",
 }: {
   id: string;
   label: string;
@@ -497,6 +492,7 @@ function MoneyField({
   invalid: boolean;
   dirty: boolean;
   onChange: (value: string) => void;
+  lang?: Lang;
 }) {
   return (
     <div className="min-w-0">
@@ -522,7 +518,7 @@ function MoneyField({
           className="w-full min-w-0 bg-transparent px-1 text-base font-semibold outline-none"
         />
       </div>
-      {invalid ? <p className="mt-1 text-xs text-warn">Enter 0 or more, or leave blank</p> : null}
+      {invalid ? <p className="mt-1 text-xs text-warn">{dict(lang).food.invalidMoney}</p> : null}
     </div>
   );
 }
@@ -614,6 +610,7 @@ function parsedDraft(location: SimulatorLocation, draft: LocationDraft): ParsedD
 function payloadFor(
   location: SimulatorLocation,
   draft: LocationDraft,
+  lang: Lang,
 ):
   | {
       ok: true;
@@ -627,12 +624,12 @@ function payloadFor(
   const ingredients: { id: string; costPerUnit: number | null; addonPrice: number | null }[] = [];
   for (const ingredient of location.ingredients) {
     const cost = parseMoney(draft.costs[ingredient.sourceKey] ?? "");
-    if (cost === "invalid") return { ok: false, error: `Enter a unit cost for ${ingredient.name}, or leave it blank.` };
+    if (cost === "invalid") return { ok: false, error: dict(lang).food.costInvalid(ingredient.name) };
     let addonPrice = ingredient.addonPrice;
     let addonDirty = false;
     if (isProteinAddon(ingredient)) {
       const addon = parseMoney(draft.addonPrices[ingredient.sourceKey] ?? "");
-      if (addon === "invalid") return { ok: false, error: `Enter an add-on price for ${ingredient.name}, or leave it blank.` };
+      if (addon === "invalid") return { ok: false, error: dict(lang).food.addonInvalid(ingredient.name) };
       addonPrice = addon;
       addonDirty = moneyDiffer(addon, ingredient.addonPrice);
     }
@@ -646,14 +643,25 @@ function payloadFor(
   const menuItems: { id: string; price: number | null }[] = [];
   for (const item of location.items) {
     const price = parseMoney(draft.prices[item.sourceKey] ?? "");
-    if (price === "invalid") return { ok: false, error: `Enter a selling price for ${item.name}, or leave it blank.` };
+    if (price === "invalid") return { ok: false, error: dict(lang).food.priceInvalid(item.name) };
     if (!moneyDiffer(price, item.price)) continue;
     menuItems.push({ id: item.id, price });
   }
   if (ingredients.length + menuItems.length === 0) {
-    return { ok: false, error: "Nothing to save for this kitchen." };
+    return { ok: false, error: dict(lang).food.nothingToSave };
   }
   return { ok: true, data: { locationId: location.locationId, ingredients, menuItems } };
+}
+
+function foodServerError(lang: Lang, error: string): string {
+  const t = dict(lang).food;
+  const known: Record<string, string> = {
+    "Only the owner can save workbook prices.": t.ownerOnly,
+    "Nothing to save for this kitchen.": t.nothingToSave,
+    "Check the numbers and try again.": t.checkNumbers,
+    "Those prices are not in this kitchen. Refresh and try again.": t.wrongKitchen,
+  };
+  return known[error] ?? error;
 }
 
 function applySaved(

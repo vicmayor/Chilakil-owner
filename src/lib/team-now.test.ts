@@ -1,6 +1,6 @@
 import test from "node:test";
 import assert from "node:assert/strict";
-import { buildTeamNow, hoursMinutes, hoursShort } from "./team-now";
+import { buildTeamNow, hoursMinutes, hoursShort, showLivePulse } from "./team-now";
 import type { EmployeeHoursLine, EmployeeHoursView } from "./employee-hours";
 
 function employee(partial: Partial<EmployeeHoursLine> & Pick<EmployeeHoursLine, "employeeId" | "employeeName" | "hours">): EmployeeHoursLine {
@@ -99,6 +99,16 @@ test("no periods means an empty summary", () => {
   const now = buildTeamNow({ periods: [], latestSyncedAt: null, lastError: null }, NOW);
   assert.equal(now.periodStart, null);
   assert.equal(now.onShift.length, 0);
+});
+
+test("the live pulse is on only while someone is clocked in", () => {
+  const now = buildTeamNow(view, NOW);
+  assert.equal(showLivePulse(now.onShift.length), true);
+  assert.equal(showLivePulse(1), true);
+  const empty = buildTeamNow({ periods: [], latestSyncedAt: null, lastError: null }, NOW);
+  assert.equal(empty.onShift.length, 0);
+  assert.equal(showLivePulse(empty.onShift.length), false);
+  assert.equal(showLivePulse(0), false);
 });
 
 test("hour formatting", () => {

@@ -11,7 +11,7 @@ export function RecordCard({
   statusTone = "muted",
   fields,
   href,
-  detailsLabel = "View details",
+  detailsLabel,
   children,
 }: {
   title: string;

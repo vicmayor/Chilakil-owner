@@ -1,13 +1,11 @@
 import { AlertCard } from "@/components/design/alert-card";
-import { formatSyncStamp } from "@/components/design/sync-status";
 import { InventoryCatalog, type InventoryChipSelection } from "@/components/inventory-catalog";
 import { SyncInventoryButton } from "@/components/sync-inventory-button";
 import { TopBar } from "@/components/top-bar";
 import { LocationDot } from "@/components/ui";
-import { formatPhoenixDateTime } from "@/lib/dates";
-import { LOCATIONS, type LocationScope } from "@/lib/location";
+import { dict, placeTitle, stampLabel, type Lang } from "@/lib/i18n";
+import type { LocationScope } from "@/lib/location";
 import {
-  inventoryActionAlert,
   recentInventoryAlerts,
   type InventoryLocationBlock,
   type InventoryPageData,
@@ -19,42 +17,44 @@ export function InventoryScreen({
   scope,
   connected,
   chips,
+  lang,
 }: {
   data: InventoryPageData;
   scope: LocationScope;
   connected: boolean;
   chips: InventoryChipSelection;
+  lang: Lang;
 }) {
+  const t = dict(lang).inventory;
   const singleBlock = scope === "all" ? null : data.blocks[0];
   const syncLabel = !connected
-    ? "Not connected"
+    ? t.notConnected
     : data.lastSuccessAt
-      ? `Last synced: ${formatSyncStamp(new Date(data.lastSuccessAt))}${data.stale ? " · stale" : ""}`
-      : "Not synced yet";
+      ? t.lastSynced(stampLabel(lang, new Date(data.lastSuccessAt)), data.stale)
+      : t.notSynced;
 
   return (
     <>
       <TopBar
-        title="Inventory"
-        subtitle="Read-only. Consulting this report does not confirm receipts or purchases."
+        title={t.title}
+        subtitle={t.subtitle}
         scope={scope}
         syncLabel={syncLabel}
-        syncAction={connected ? <SyncInventoryButton /> : undefined}
+        syncAction={connected ? <SyncInventoryButton lang={lang} /> : undefined}
       />
       <main className="space-y-4 px-4 py-4 md:px-6">
         {connected ? null : (
-          <AlertCard tone="notice" title="Not connected">
-            Set CHILAKIL_TEAM_API_KEY and turn on inventory access in Team → Owner API. The base URL defaults to
-            https://team.chilakiltogo.com.
+          <AlertCard tone="notice" title={t.notConnected}>
+            {t.notConnectedBody}
           </AlertCard>
         )}
         {data.stale && data.lastError ? (
-          <AlertCard tone="problem" title="Inventario desactualizado · Inventory may be stale">
+          <AlertCard tone="problem" title={t.stale}>
             {data.lastError}
           </AlertCard>
         ) : null}
-        {singleBlock?.hasSummary ? <InventoryActionAlert summary={singleBlock.summary} /> : null}
-        <RecentAlerts blocks={data.blocks} />
+        {singleBlock?.hasSummary ? <InventoryActionAlert summary={singleBlock.summary} lang={lang} /> : null}
+        <RecentAlerts blocks={data.blocks} lang={lang} />
         {data.blocks.map((block) => (
           <LocationInventory
             key={block.locationId}
@@ -62,6 +62,7 @@ export function InventoryScreen({
             chips={chips}
             showAlert={scope === "all"}
             labeled={scope === "all"}
+            lang={lang}
           />
         ))}
       </main>
@@ -69,11 +70,11 @@ export function InventoryScreen({
   );
 }
 
-function RecentAlerts({ blocks }: { blocks: InventoryLocationBlock[] }) {
-  const alerts = recentInventoryAlerts(blocks);
+function RecentAlerts({ blocks, lang }: { blocks: InventoryLocationBlock[]; lang: Lang }) {
+  const alerts = recentInventoryAlerts(blocks, lang);
   if (alerts.length === 0) return null;
   return (
-    <AlertCard tone="notice" title="Recent alerts">
+    <AlertCard tone="notice" title={dict(lang).inventory.recent}>
       <ul className="space-y-2">
         {alerts.map((alert) => (
           <li key={alert.key}>{alert.line}</li>
@@ -83,11 +84,11 @@ function RecentAlerts({ blocks }: { blocks: InventoryLocationBlock[] }) {
   );
 }
 
-function InventoryActionAlert({ summary }: { summary: MappedInventorySummary }) {
-  const alert = inventoryActionAlert(summary);
+function InventoryActionAlert({ summary, lang }: { summary: MappedInventorySummary; lang: Lang }) {
+  const t = dict(lang).inventory;
   return (
-    <AlertCard tone="problem" title={alert.headline}>
-      {alert.detail}
+    <AlertCard tone="problem" title={t.action(summary.toBuy, summary.onTheWay)}>
+      {t.outDetail(summary.out)}
     </AlertCard>
   );
 }
@@ -97,34 +98,34 @@ function LocationInventory({
   chips,
   showAlert,
   labeled,
+  lang,
 }: {
   block: InventoryLocationBlock;
   chips: InventoryChipSelection;
   showAlert: boolean;
   labeled: boolean;
+  lang: Lang;
 }) {
-  const place = LOCATIONS[block.locationId].name;
-  const placeTitle = block.locationId === "avondale" ? "Trailer · Avondale" : "Restaurant · Glendale";
+  const t = dict(lang).inventory;
+  const place = placeTitle(lang, block.locationId);
 
   return (
     <section className="space-y-3" aria-label={place}>
       {labeled ? (
         <div className="flex items-center justify-between gap-2 px-1">
-          <h2 className="font-display text-2xl font-extrabold leading-none">{placeTitle}</h2>
+          <h2 className="font-display text-2xl font-extrabold leading-none">{place}</h2>
           <LocationDot id={block.locationId} />
         </div>
       ) : null}
-      {showAlert && block.hasSummary ? <InventoryActionAlert summary={block.summary} /> : null}
+      {showAlert && block.hasSummary ? <InventoryActionAlert summary={block.summary} lang={lang} /> : null}
       {block.generatedAt ? (
-        <p className="text-xs text-muted">
-          Reporte {formatPhoenixDateTime(new Date(block.generatedAt))}. Report time, not the last count.
-        </p>
+        <p className="text-xs text-muted">{t.reportTime(stampLabel(lang, new Date(block.generatedAt)))}</p>
       ) : null}
       {block.hasSummary ? (
-        <InventoryCatalog block={block} chips={chips} />
+        <InventoryCatalog block={block} chips={chips} lang={lang} />
       ) : (
-        <AlertCard tone="notice" title="Sin inventario sincronizado">
-          This location has no inventory report yet.
+        <AlertCard tone="notice" title={t.noReport}>
+          {t.noReportBody}
         </AlertCard>
       )}
     </section>

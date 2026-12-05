@@ -2,6 +2,7 @@
 
 import { useState, useTransition } from "react";
 import { SearchField } from "@/components/design/search-field";
+import { dict, type Lang } from "@/lib/i18n";
 import type { LocationScope } from "@/lib/location";
 
 type ChatTurn = { role: "user" | "assistant"; content: string };
@@ -9,10 +10,13 @@ type ChatTurn = { role: "user" | "assistant"; content: string };
 export function AssistantChat({
   scope,
   suggestions,
+  lang,
 }: {
   scope: LocationScope;
   suggestions: string[];
+  lang: Lang;
 }) {
+  const t = dict(lang).assistant;
   const [turns, setTurns] = useState<ChatTurn[]>([]);
   const [input, setInput] = useState("");
   const [pending, start] = useTransition();
@@ -33,13 +37,13 @@ export function AssistantChat({
         });
         const data = (await res.json()) as { answer?: string; error?: string; source?: string };
         if (!res.ok || !data.answer) {
-          setError(data.error || "Could not answer.");
+          setError(data.error === "Sign in required" ? t.signIn : data.error === "Ask a question." ? t.ask : data.error || t.couldNot);
           return;
         }
         const prefix = data.source === "llm" ? "" : "";
         setTurns((t) => [...t, { role: "assistant", content: prefix + data.answer }]);
       } catch {
-        setError("Network error talking to the assistant.");
+        setError(t.network);
       }
     });
   }
@@ -61,9 +65,7 @@ export function AssistantChat({
       <div className="min-h-64 space-y-3">
         {turns.length === 0 ? (
           <p className="rounded-2xl border border-dashed border-line bg-card px-4 py-6 text-sm leading-6 text-muted">
-            Ask about today&apos;s sales, fees, labor, food cost, delivery mix, or messages that
-            need approval. The location switcher above is the filter — ALL never hides which
-            store a number belongs to.
+            {t.empty}
           </p>
         ) : null}
         {turns.map((turn, i) => (
@@ -78,7 +80,7 @@ export function AssistantChat({
             {turn.content}
           </div>
         ))}
-        {pending ? <p className="text-sm text-muted">Looking at the books…</p> : null}
+        {pending ? <p className="text-sm text-muted">{t.looking}</p> : null}
         {error ? <p className="text-sm text-danger">{error}</p> : null}
       </div>
       <form
@@ -91,7 +93,7 @@ export function AssistantChat({
         <SearchField
           value={input}
           onChange={(e) => setInput(e.target.value)}
-          placeholder="Ask a question"
+          placeholder={t.placeholder}
           className="min-h-12 flex-1"
         />
         <button
@@ -99,7 +101,7 @@ export function AssistantChat({
           disabled={pending}
           className="min-h-12 rounded-full bg-chile px-4 text-sm font-bold text-ink disabled:opacity-60"
         >
-          Send
+          {t.send}
         </button>
       </form>
     </main>

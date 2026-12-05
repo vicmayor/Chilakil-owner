@@ -131,3 +131,8 @@ export function hoursShort(hours: number): string {
 function round2(n: number): number {
   return Math.round(n * 100) / 100;
 }
+
+/** The green live pulse is only for someone actually clocked in. */
+export function showLivePulse(onShiftCount: number): boolean {
+  return onShiftCount > 0;
+}

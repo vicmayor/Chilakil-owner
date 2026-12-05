@@ -4,12 +4,12 @@ export default function manifest(): MetadataRoute.Manifest {
   return {
     name: "Chilakil Owner",
     short_name: "Chilakil",
-    description: "Owner app for Chilakil To Go — Glendale and Avondale, tracked separately.",
+    description: "App del dueño de Chilakil To Go. Glendale y Avondale van por separado.",
     start_url: "/dashboard",
     display: "standalone",
     background_color: "#f2f2f2",
     theme_color: "#141414",
-    lang: "en",
+    lang: "es",
     icons: [
       {
         src: "/icon-192.png",
