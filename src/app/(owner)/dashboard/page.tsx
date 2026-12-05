@@ -36,7 +36,11 @@ import {
   WhiteCard,
 } from "@/components/design/c2";
 
-export const metadata = { title: "Inicio" };
+import type { Metadata } from "next";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dict(await getLang()).home.title };
+}
 
 const ABBR: Record<Lang, Record<string, string>> = {
   es: { in_store: "EL", doordash: "DD", ubereats: "UE", grubhub: "GH" },

@@ -1,16 +1,19 @@
+import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { getLocationScope } from "@/lib/scope";
-import { locationIdsForScope } from "@/lib/location";
-import { relativeFromNow } from "@/lib/dates";
-import { platformLabel } from "@/lib/format";
-import { AlertCard } from "@/components/design/alert-card";
-import { RecordCard } from "@/components/design/record-card";
-import { TopBar } from "@/components/top-bar";
-import { LocationDot } from "@/components/ui";
+import { isLocationId, locationIdsForScope, LOCATIONS } from "@/lib/location";
+import { dict, platformName, relativeAgo } from "@/lib/i18n";
+import { getLang } from "@/lib/lang";
+import { PageHeader } from "@/components/design/page-header";
+import { Body, Dot, EmptyCard, ListCard, ListRow } from "@/components/design/c2";
 
-export const metadata = { title: "Reviews" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dict(await getLang()).reviews.meta };
+}
 
 export default async function ReviewsPage() {
+  const lang = await getLang();
+  const t = dict(lang).reviews;
   const scope = await getLocationScope();
   const ids = locationIdsForScope(scope);
   const reviews = await prisma.review.findMany({
@@ -20,43 +23,43 @@ export default async function ReviewsPage() {
 
   return (
     <>
-      <TopBar title="Reviews" subtitle="Respond before it sits overnight" scope={scope} />
-      <main className="grid gap-3 px-4 py-4 md:grid-cols-2 md:px-6">
-        {reviews.map((r) => {
-          const stars = `${"★".repeat(r.rating)}${"☆".repeat(5 - r.rating)}`;
-          if (r.rating <= 2) {
-            return (
-              <AlertCard key={r.id} tone="problem" title={`${r.author} · ${stars}`}>
-                <span className="mb-1 inline-flex">
-                  <LocationDot id={r.locationId} />
-                </span>
-                <span className="block">{r.text}</span>
-                <span className="mt-1 block text-xs">
-                  {platformLabel(r.platform)} · {relativeFromNow(r.reviewedAt)}
-                  {r.responded ? " · replied" : " · needs a reply"}
-                </span>
-              </AlertCard>
-            );
-          }
-          return (
-            <RecordCard
-              key={r.id}
-              title={r.author}
-              status={r.responded ? "Replied" : "Needs reply"}
-              statusTone={r.responded ? "ok" : "pending"}
-              kicker={<LocationDot id={r.locationId} />}
-              fields={[
-                { label: "Rating", value: stars },
-                { label: "Platform", value: platformLabel(r.platform) },
-                { label: "When", value: relativeFromNow(r.reviewedAt) },
-                { label: "Review", value: r.text },
-              ]}
-            >
-              {r.responseText ? <p className="text-sm leading-5 text-muted">{r.responseText}</p> : null}
-            </RecordCard>
-          );
-        })}
-      </main>
+      <PageHeader title={t.title} subtitle={t.subtitle} scope={scope} />
+      <Body>
+        {reviews.length === 0 ? (
+          <EmptyCard title={t.empty} />
+        ) : (
+          <ListCard>
+            {reviews.map((review, index) => {
+              const stars = `${"★".repeat(review.rating)}${"☆".repeat(Math.max(0, 5 - review.rating))}`;
+              const place = isLocationId(review.locationId) ? LOCATIONS[review.locationId].shortName : review.locationId;
+              return (
+                <ListRow
+                  key={review.id}
+                  index={index}
+                  minHeight={88}
+                  leading={<Dot color={review.rating <= 2 ? "#C4321F" : "#1A7F37"} />}
+                  title={`${review.author} · ${stars}`}
+                  subtitle={`${place} · ${platformName(lang, review.platform)} · ${relativeAgo(lang, review.reviewedAt)} · ${review.responded ? t.repliedNote : t.needsNote}`}
+                  trailing={
+                    <span className="tabular text-[15px] font-semibold">{review.rating}</span>
+                  }
+                />
+              );
+            })}
+          </ListCard>
+        )}
+        {reviews.some((review) => review.text) ? (
+          <ul className="flex flex-col gap-3">
+            {reviews.map((review) => (
+              <li key={`${review.id}-body`} className="rounded-[22px] bg-card px-4 py-4">
+                <p className="text-[15px] font-medium">{review.author}</p>
+                <p className="mt-1 text-[15px] leading-6">{review.text}</p>
+                {review.responseText ? <p className="mt-2 text-sm leading-5 text-muted">{review.responseText}</p> : null}
+              </li>
+            ))}
+          </ul>
+        ) : null}
+      </Body>
     </>
   );
 }

@@ -2,6 +2,7 @@ import { NextRequest } from "next/server";
 import { getSession } from "@/lib/auth";
 import { parseLocationScope } from "@/lib/location";
 import { buildSnapshot, deterministicAnswer, llmAnswer } from "@/lib/ai";
+import { getLang } from "@/lib/lang";
 import { prisma } from "@/lib/db";
 
 export async function POST(request: NextRequest) {
@@ -17,12 +18,13 @@ export async function POST(request: NextRequest) {
   }
   const scope = parseLocationScope(body.scope);
 
+  const lang = await getLang();
   const snapshot = await buildSnapshot(scope);
   let source: "llm" | "local" = "local";
-  let answer = deterministicAnswer(question, snapshot);
+  let answer = deterministicAnswer(question, snapshot, lang);
 
   try {
-    const llm = await llmAnswer(question, snapshot);
+    const llm = await llmAnswer(question, snapshot, lang);
     if (llm) {
       answer = llm;
       source = "llm";

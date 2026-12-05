@@ -1,4 +1,5 @@
 import type { ReactNode } from "react";
+import { dict, type Lang } from "@/lib/i18n";
 
 export function Card({
   children,
@@ -46,18 +47,18 @@ export function Metric({
   );
 }
 
-export function SampleBadge() {
+export function SampleBadge({ lang }: { lang: Lang }) {
   return (
     <span className="inline-flex items-center rounded-full bg-warn-soft px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-warn">
-      Sample
+      {dict(lang).ui.sample}
     </span>
   );
 }
 
-export function CombinedBadge() {
+export function CombinedBadge({ lang }: { lang: Lang }) {
   return (
     <span className="inline-flex items-center rounded-full bg-paper-2 px-2 py-0.5 text-[10px] font-bold uppercase tracking-wide text-muted">
-      Combined
+      {dict(lang).ui.combined}
     </span>
   );
 }

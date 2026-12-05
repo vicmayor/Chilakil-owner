@@ -1,15 +1,20 @@
 import { prisma } from "@/lib/db";
 import { getLocationScope } from "@/lib/scope";
-import { locationIdsForScope, isCombinedScope, COMBINED_LABEL, isLocationId } from "@/lib/location";
+import { locationIdsForScope, isCombinedScope, isLocationId } from "@/lib/location";
 import { phoenixToday } from "@/lib/dates";
+import type { Metadata } from "next";
 import { moneyExact, pct } from "@/lib/format";
 import { pricedRecipeCost, type LineKind } from "@/lib/food-cost";
 import { getDashboardData } from "@/lib/metrics";
+import { dict, placeTitle } from "@/lib/i18n";
+import { getLang } from "@/lib/lang";
 import { TopBar } from "@/components/top-bar";
 import { Card, CombinedBadge, LocationDot } from "@/components/ui";
 import { FoodCostSimulator, type SimulatorLocation } from "@/components/food-cost-simulator";
 
-export const metadata = { title: "Food Cost" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dict(await getLang()).food.meta };
+}
 
 function asKind(value: string): LineKind {
   if (value === "average_protein" || value === "packaging") return value;
@@ -18,6 +23,8 @@ function asKind(value: string): LineKind {
 
 export default async function FoodCostPage() {
   const scope = await getLocationScope();
+  const lang = await getLang();
+  const t = dict(lang).food;
   const ids = locationIdsForScope(scope);
   const [data, items, ingredients, profiles] = await Promise.all([
     getDashboardData(scope),
@@ -95,20 +102,18 @@ export default async function FoodCostPage() {
   return (
     <>
       <TopBar
-        title="Food cost"
-        subtitle={`Menu costing · target from the workbook · ${phoenixToday()}`}
+        title={t.title}
+        subtitle={t.subtitle(phoenixToday())}
         scope={scope}
       />
       <main className="space-y-4 px-4 py-4 md:px-6">
         {isCombinedScope(scope) && data.combined ? (
           <Card>
-            <CombinedBadge />
+            <CombinedBadge lang={lang} />
             <p className="font-display mt-2 text-3xl font-extrabold tabular">
               {moneyExact(data.combined.foodCost)}
             </p>
-            <p className="text-sm text-muted">
-              {COMBINED_LABEL} theoretical · {pct(data.combined.foodCostPct)} of combined gross
-            </p>
+            <p className="text-sm text-muted">{t.combinedOfGross(pct(data.combined.foodCostPct))}</p>
           </Card>
         ) : null}
 
@@ -117,24 +122,19 @@ export default async function FoodCostPage() {
             <LocationDot id={loc.locationId} />
             <p className="font-display mt-2 text-3xl font-extrabold tabular">{moneyExact(loc.foodCost)}</p>
             <p className="text-sm text-muted">
-              Theoretical {pct(loc.foodCostPct)} · target {pct(loc.targetFoodCostPct)}
+              {t.theoretical(pct(loc.foodCostPct), pct(loc.targetFoodCostPct))}
             </p>
-            <p className="mt-1 text-sm">
-              Actual purchases today {moneyExact(loc.actualFoodPurchases)} — weekly drops make
-              actual lumpy; theoretical is the daily decision number.
-            </p>
+            <p className="mt-1 text-sm">{t.actual(moneyExact(loc.actualFoodPurchases))}</p>
           </Card>
         ))}
 
         {kitchens.length === 0 ? (
           <Card>
-            <h2 className="text-sm font-semibold">Chilakil menu costing</h2>
-            <p className="mt-1 text-sm text-muted">
-              The food cost workbook is not in this database yet. Run the seed to load it.
-            </p>
+            <h2 className="text-sm font-semibold">{t.missingTitle}</h2>
+            <p className="mt-1 text-sm text-muted">{t.missingBody}</p>
           </Card>
         ) : (
-          <FoodCostSimulator key={ids.join("-")} locations={kitchens} />
+          <FoodCostSimulator key={ids.join("-")} locations={kitchens} lang={lang} />
         )}
 
         {ids.map((id) => {
@@ -159,7 +159,7 @@ export default async function FoodCostPage() {
           return (
             <Card key={id}>
               <h2 className="text-sm font-semibold">
-                <LocationDot id={id} /> other recipes
+                <LocationDot id={id} /> {t.other(isLocationId(id) ? placeTitle(lang, id) : id)}
               </h2>
               <ul className="mt-2 divide-y divide-line">
                 {rows.map(({ item, cost, foodPct }) => (
@@ -167,8 +167,10 @@ export default async function FoodCostPage() {
                     <div>
                       <p className="text-sm font-medium">{item.name}</p>
                       <p className="text-xs text-muted">
-                        Sell {item.price == null ? "—" : moneyExact(item.price)} · recipe{" "}
-                        {cost == null ? "—" : moneyExact(cost)}
+                        {t.sellRecipe(
+                          item.price == null ? "—" : moneyExact(item.price),
+                          cost == null ? "—" : moneyExact(cost),
+                        )}
                       </p>
                     </div>
                     <p

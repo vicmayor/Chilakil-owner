@@ -6,7 +6,12 @@ import { phoenixSunday, phoenixToday, shiftIsoDate } from "@/lib/dates";
 import { locationIdsForScope } from "@/lib/location";
 import { buildWeekSales, change, dayFigures, featuredDate, latestImportAt } from "@/lib/owner-views";
 
-export const metadata = { title: "Ventas" };
+import type { Metadata } from "next";
+import { dict } from "@/lib/i18n";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dict(await getLang()).sales.title };
+}
 export const dynamic = "force-dynamic";
 
 const ISO = /^\d{4}-\d{2}-\d{2}$/;

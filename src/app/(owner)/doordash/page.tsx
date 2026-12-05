@@ -1,8 +1,13 @@
+import type { Metadata } from "next";
 import { DeliveryPlatformPage } from "@/components/delivery-platform-page";
 import { DoorDashPricingView } from "@/components/doordash-pricing-view";
 import { DoorDashSectionTabs } from "@/components/doordash-section-tabs";
+import { platformName } from "@/lib/i18n";
+import { getLang } from "@/lib/lang";
 
-export const metadata = { title: "DoorDash" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: platformName(await getLang(), "doordash") };
+}
 
 export default async function DoorDashPage({
   searchParams,

@@ -1,38 +1,19 @@
+import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { getLocationScope } from "@/lib/scope";
-import { locationIdsForScope } from "@/lib/location";
-import { relativeFromNow } from "@/lib/dates";
-import { RecordCard } from "@/components/design/record-card";
-import { StatPill } from "@/components/design/stat-pill";
-import { TopBar } from "@/components/top-bar";
-import { LocationDot } from "@/components/ui";
-import { MessageLangToggle } from "@/components/message-lang-toggle";
+import { locationIdsForScope, LOCATIONS } from "@/lib/location";
+import { dict, platformName, relativeAgo } from "@/lib/i18n";
+import { getLang } from "@/lib/lang";
+import { PageHeader } from "@/components/design/page-header";
+import { Body, EmptyCard, ListCard, ListRow, RoundBadge } from "@/components/design/c2";
 
-export const metadata = { title: "Customer Messages" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dict(await getLang()).messages.meta };
+}
 
-const COPY = {
-  en: {
-    subtitle: "AI may draft. You approve anything sensitive before send.",
-    sensitive: "Sensitive",
-    approval: "Needs you",
-    draft: "Draft ready",
-  },
-  es: {
-    subtitle: "La IA puede redactar. Tú apruebas lo sensible antes de enviar.",
-    sensitive: "Sensible",
-    approval: "Requiere dueño",
-    draft: "Borrador listo",
-  },
-};
-
-export default async function MessagesPage({
-  searchParams,
-}: {
-  searchParams: Promise<{ lang?: string }>;
-}) {
-  const { lang: langParam } = await searchParams;
-  const lang = langParam === "es" ? "es" : "en";
-  const copy = COPY[lang];
+export default async function MessagesPage() {
+  const lang = await getLang();
+  const t = dict(lang).messages;
   const scope = await getLocationScope();
   const ids = locationIdsForScope(scope);
   const messages = await prisma.customerMessage.findMany({
@@ -42,37 +23,48 @@ export default async function MessagesPage({
 
   return (
     <>
-      <TopBar title={lang === "es" ? "Mensajes" : "Messages"} subtitle={copy.subtitle} scope={scope} />
-      <main className="grid gap-3 px-4 py-4 md:grid-cols-2 md:px-6">
-        <div className="md:col-span-2">
-          <MessageLangToggle lang={lang} />
-        </div>
-        {messages.map((m) => {
-          const pending = m.requiresOwnerApproval && m.status !== "sent" && m.status !== "rejected";
-          return (
-            <RecordCard
-              key={m.id}
-              title={m.customerName}
-              kicker={<LocationDot id={m.locationId} />}
-              status={m.status.replaceAll("_", " ")}
-              statusTone={pending ? "pending" : "muted"}
-              href={`/messages/${m.id}?lang=${lang}`}
-              fields={[
-                { label: "Channel", value: m.platform },
-                { label: "When", value: relativeFromNow(m.receivedAt) },
-                { label: "Language", value: m.language },
-                { label: "Preview", value: m.body },
-              ]}
-            >
-              <div className="flex flex-wrap gap-1.5">
-                {m.sensitive ? <StatPill tone="pending">{copy.sensitive}</StatPill> : null}
-                {pending ? <StatPill tone="pending">{copy.approval}</StatPill> : null}
-                {m.draftReply && m.status === "pending_approval" ? <StatPill tone="ok">{copy.draft}</StatPill> : null}
-              </div>
-            </RecordCard>
-          );
-        })}
-      </main>
+      <PageHeader title={t.title} subtitle={t.subtitle} scope={scope} />
+      <Body>
+        {messages.length === 0 ? (
+          <EmptyCard title={t.empty} body={t.emptyBody} />
+        ) : (
+          <ListCard>
+            {messages.map((message, index) => {
+              const pending = message.requiresOwnerApproval && message.status !== "sent" && message.status !== "rejected";
+              return (
+                <ListRow
+                  key={message.id}
+                  index={index}
+                  href={`/messages/${message.id}`}
+                  chevron
+                  leading={<RoundBadge on={pending}>{initials(message.customerName)}</RoundBadge>}
+                  title={message.customerName}
+                  subtitle={`${LOCATIONS[message.locationId as "glendale" | "avondale"]?.shortName ?? message.locationId} · ${platformName(lang, message.platform)} · ${relativeAgo(lang, message.receivedAt)}`}
+                  trailing={
+                    <span
+                      className={`shrink-0 whitespace-nowrap rounded-full px-2 py-0.5 text-[11px] font-semibold ${
+                        pending ? "bg-chile text-ink" : "bg-paper text-muted"
+                      }`}
+                    >
+                      {pending ? t.approval : t.status(message.status)}
+                    </span>
+                  }
+                />
+              );
+            })}
+          </ListCard>
+        )}
+      </Body>
     </>
   );
+}
+
+function initials(name: string): string {
+  const parts = name.trim().split(/\s+/).filter(Boolean);
+  if (parts.length === 0) return "?";
+  return parts
+    .slice(0, 2)
+    .map((part) => part[0] ?? "")
+    .join("")
+    .toUpperCase();
 }

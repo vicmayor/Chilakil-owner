@@ -1,11 +1,15 @@
 import { MoreScreen } from "@/components/more-screen";
 import { requireSession } from "@/lib/auth";
 import { prisma } from "@/lib/db";
+import { dict } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
+import type { Metadata } from "next";
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dict(await getLang()).more.title };
+}
 import { locationIdsForScope } from "@/lib/location";
 import { getLocationScope } from "@/lib/scope";
-
-export const metadata = { title: "Más" };
 
 export default async function MorePage() {
   const session = await requireSession();

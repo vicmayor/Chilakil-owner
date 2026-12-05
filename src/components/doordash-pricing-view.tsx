@@ -9,17 +9,21 @@ import {
   type LocationId,
 } from "@/lib/location";
 import { moneyExact, number } from "@/lib/format";
+import { dict, placeTitle, type Lang } from "@/lib/i18n";
+import { getLang } from "@/lib/lang";
+import { localizeStored } from "@/lib/stored-copy";
 import { TopBar } from "@/components/top-bar";
 import { Card, LocationDot } from "@/components/ui";
 
 type LineStatus = "losing" | "ok" | "review" | "not_on_menu";
 
-const STATUS_LABEL: Record<LineStatus, string> = {
-  losing: "Losing vs in-store",
-  ok: "OK",
-  review: "Needs review",
-  not_on_menu: "Not on DoorDash",
-};
+function statusLabel(lang: Lang, status: LineStatus): string {
+  const t = dict(lang).pricing;
+  if (status === "losing") return t.losing;
+  if (status === "ok") return t.ok;
+  if (status === "review") return t.review;
+  return t.notOnMenu;
+}
 
 const STATUS_CLASS: Record<LineStatus, string> = {
   losing: "bg-red-600 text-white",
@@ -28,20 +32,21 @@ const STATUS_CLASS: Record<LineStatus, string> = {
   not_on_menu: "bg-card text-ink ring-1 ring-ink/20",
 };
 
-const NOTE_LABEL: Record<string, string> = {
-  check: "Check",
-  commission: "Commission",
-  exclusion: "Excluded",
-  info: "Note",
-};
+function noteLabel(lang: Lang, kind: string): string {
+  const t = dict(lang).pricing;
+  if (kind === "check") return t.check;
+  if (kind === "commission") return t.commission;
+  if (kind === "exclusion") return t.excluded;
+  return t.note;
+}
 
 function isStatus(value: string): value is LineStatus {
   return value === "losing" || value === "ok" || value === "review" || value === "not_on_menu";
 }
 
-function formatReportDate(iso: string): string {
+function formatReportDate(lang: Lang, iso: string): string {
   const [year, month, day] = iso.split("-").map(Number);
-  return new Intl.DateTimeFormat("en-US", {
+  return new Intl.DateTimeFormat(lang === "en" ? "en-US" : "es-MX", {
     month: "long",
     day: "numeric",
     year: "numeric",
@@ -67,13 +72,13 @@ function markupLabel(value: number | null) {
   return value === null ? "—" : `+${value}%`;
 }
 
-function StatusBadge({ status }: { status: string }) {
+function StatusBadge({ status, lang }: { status: string; lang: Lang }) {
   const key = isStatus(status) ? status : "not_on_menu";
   return (
     <span
       className={`inline-flex shrink-0 items-center rounded-full px-2.5 py-1 text-center text-[11px] font-bold leading-4 ${STATUS_CLASS[key]}`}
     >
-      {STATUS_LABEL[key]}
+      {statusLabel(lang, key)}
     </span>
   );
 }
@@ -109,6 +114,8 @@ function Stat({
 
 export async function DoorDashPricingView({ tabs }: { tabs?: ReactNode }) {
   const scope = await getLocationScope();
+  const lang = await getLang();
+  const t = dict(lang).pricing;
   const ids = locationIdsForScope(scope);
   const reports = await prisma.doorDashPricingReport.findMany({
     where: { locationId: { in: ids } },
@@ -123,25 +130,22 @@ export async function DoorDashPricingView({ tabs }: { tabs?: ReactNode }) {
     <>
       <TopBar
         title="DoorDash"
-        subtitle="Pricing vs in-store. Recommendations only."
+        subtitle={t.subtitle}
         scope={scope}
       />
       {tabs}
       <main className="space-y-4 overflow-x-hidden px-4 py-4">
         <div className="rounded-2xl bg-chile px-4 py-3 text-ink">
           <p className="text-base font-bold leading-5">
-            Recommendations only. No DoorDash prices have been changed.
+            {t.banner}
           </p>
-          <p className="mt-1 text-sm leading-5">
-            Read-only report from October 6, 2026. This screen does not call DoorDash and cannot
-            edit a price.
-          </p>
+          <p className="mt-1 text-sm leading-5">{t.bannerBody}</p>
         </div>
 
         {isCombinedScope(scope) ? (
           <div className="space-y-2">
             <p className="text-sm leading-5 text-muted">
-              Glendale and Avondale are separate reports below. They are not added together.
+              {t.separate}
             </p>
             <div className="grid grid-cols-2 gap-2">
               {ids.map((id) => (
@@ -150,7 +154,7 @@ export async function DoorDashPricingView({ tabs }: { tabs?: ReactNode }) {
                   href={`#pricing-${id}`}
                   className="flex min-h-11 items-center justify-center rounded-2xl border border-line bg-card px-3 text-sm font-bold"
                 >
-                  {LOCATIONS[id].shortName} report
+                  {t.reportLink(LOCATIONS[id].shortName)}
                 </a>
               ))}
             </div>
@@ -160,7 +164,7 @@ export async function DoorDashPricingView({ tabs }: { tabs?: ReactNode }) {
         {ids.map((id) => {
           const locationReports = reports.filter((report) => report.locationId === id);
           return (
-            <LocationReportList key={id} locationId={id} reports={locationReports} />
+            <LocationReportList key={id} locationId={id} reports={locationReports} lang={lang} />
           );
         })}
       </main>
@@ -175,9 +179,11 @@ type PricingReport = Prisma.DoorDashPricingReportGetPayload<{
 function LocationReportList({
   locationId,
   reports,
+  lang,
 }: {
   locationId: LocationId;
   reports: PricingReport[];
+  lang: Lang;
 }) {
   const place = LOCATIONS[locationId];
 
@@ -185,7 +191,7 @@ function LocationReportList({
     return (
       <Card>
         <LocationDot id={locationId} />
-        <p className="mt-2 text-sm text-muted">No DoorDash pricing report for {place.shortName}.</p>
+        <p className="mt-2 text-sm text-muted">{dict(lang).pricing.noReport(place.shortName)}</p>
       </Card>
     );
   }
@@ -193,7 +199,7 @@ function LocationReportList({
   return (
     <div id={`pricing-${locationId}`} className="scroll-mt-28 space-y-4">
       {reports.map((report) => (
-        <PricingReportSection key={report.id} locationId={locationId} report={report} />
+        <PricingReportSection key={report.id} locationId={locationId} report={report} lang={lang} />
       ))}
     </div>
   );
@@ -202,11 +208,15 @@ function LocationReportList({
 function PricingReportSection({
   locationId,
   report,
+  lang,
 }: {
   locationId: LocationId;
   report: PricingReport;
+  lang: Lang;
 }) {
   const place = LOCATIONS[locationId];
+  const t = dict(lang).pricing;
+  const say = (text: string | null) => localizeStored(lang, text);
   const items = report.lines.filter((line) => line.kind === "item");
   const addons = report.lines.filter((line) => line.kind === "addon");
   const losing = items.filter((line) => line.status === "losing").length;
@@ -221,46 +231,46 @@ function PricingReportSection({
     <section className="space-y-3" aria-labelledby={`pricing-${report.id}`}>
       <div className="rounded-2xl border border-line bg-card px-4 py-3 text-ink">
         <p className="text-[11px] font-bold uppercase tracking-[0.16em] text-muted">
-          {place.shortName} · {place.typeLabel}
+          {place.shortName} · {locationId === "avondale" ? dict(lang).ui.trailer : dict(lang).ui.restaurant}
         </p>
         <h2 id={`pricing-${report.id}`} className="font-display mt-1 text-xl font-extrabold leading-6">
-          {place.name}
+          {placeTitle(lang, locationId)}
         </h2>
         <p className="mt-1 text-sm leading-5 text-muted">
-          DoorDash store {report.doorDashStoreId} · {formatReportDate(report.reportDate)}
+          {t.storeDate(report.doorDashStoreId, formatReportDate(lang, report.reportDate))}
         </p>
       </div>
 
       <Card>
         <p className="text-base font-semibold leading-6">
-          {place.shortName}: {report.headline}
+          {place.shortName}: {say(report.headline)}
         </p>
-        <p className="mt-2 text-sm leading-5 text-muted">{report.summary}</p>
+        <p className="mt-2 text-sm leading-5 text-muted">{say(report.summary)}</p>
         <ul className="mt-3 flex flex-wrap gap-2 text-[11px] font-bold">
-          <li className="rounded-full bg-red-600 px-2.5 py-1 text-white">{losing} losing</li>
-          <li className="rounded-full bg-green-600 px-2.5 py-1 text-white">{ok} OK</li>
-          <li className="rounded-full bg-chile px-2.5 py-1 text-ink">{review} needs review</li>
+          <li className="rounded-full bg-red-600 px-2.5 py-1 text-white">{t.losingCount(losing)}</li>
+          <li className="rounded-full bg-green-600 px-2.5 py-1 text-white">{t.okCount(ok)}</li>
+          <li className="rounded-full bg-chile px-2.5 py-1 text-ink">{t.reviewCount(review)}</li>
         </ul>
       </Card>
 
       <Card>
-        <h3 className="text-sm font-semibold">Assumptions for this store</h3>
-        <p className="mt-2 text-sm leading-5">{report.commissionNote}</p>
-        <p className="mt-2 text-sm leading-5 text-muted">{report.exclusionNote}</p>
+        <h3 className="text-sm font-semibold">{t.assumptions}</h3>
+        <p className="mt-2 text-sm leading-5">{say(report.commissionNote)}</p>
+        <p className="mt-2 text-sm leading-5 text-muted">{say(report.exclusionNote)}</p>
       </Card>
 
       <div className="space-y-3">
-        <h3 className="px-1 text-sm font-semibold">Menu items</h3>
+        <h3 className="px-1 text-sm font-semibold">{t.menuItems}</h3>
         {items.map((line) => (
-          <PricingLineCard key={line.id} line={line} />
+          <PricingLineCard key={line.id} line={line} lang={lang} />
         ))}
-        <p className="px-1 text-xs leading-5 text-muted">{report.methodNote}</p>
+        <p className="px-1 text-xs leading-5 text-muted">{say(report.methodNote)}</p>
       </div>
 
       <div className="space-y-3">
-        <h3 className="px-1 text-sm font-semibold">Add-ons / proteins</h3>
+        <h3 className="px-1 text-sm font-semibold">{t.addons}</h3>
         {addons.map((line) => (
-          <PricingLineCard key={line.id} line={line} />
+          <PricingLineCard key={line.id} line={line} lang={lang} />
         ))}
         {report.addonNote ? (
           <p
@@ -270,13 +280,13 @@ function PricingReportSection({
                 : "bg-paper-2 text-ink"
             }`}
           >
-            {report.addonNote}
+            {say(report.addonNote)}
           </p>
         ) : null}
       </div>
 
       <Card>
-        <h3 className="text-sm font-semibold">Popularity · in-store Square, last 30 days</h3>
+        <h3 className="text-sm font-semibold">{t.popularity}</h3>
         <ul className="mt-2 divide-y divide-line">
           {popular.map((line) => (
             <li key={line.id} className="flex items-baseline justify-between gap-3 py-2">
@@ -285,12 +295,12 @@ function PricingReportSection({
             </li>
           ))}
         </ul>
-        <p className="mt-2 text-sm leading-5 text-muted">{report.popularityLead}</p>
-        <p className="mt-2 text-sm font-medium leading-5">{report.tenOrderExample}</p>
+        <p className="mt-2 text-sm leading-5 text-muted">{say(report.popularityLead)}</p>
+        <p className="mt-2 text-sm font-medium leading-5">{say(report.tenOrderExample)}</p>
       </Card>
 
       <Card>
-        <h3 className="text-sm font-semibold">Notes and things to check</h3>
+        <h3 className="text-sm font-semibold">{t.notes}</h3>
         <ul className="mt-3 space-y-3">
           {report.notes.map((note) => (
             <li key={note.id} className="text-sm leading-5">
@@ -305,9 +315,9 @@ function PricingReportSection({
                         : "bg-paper-2 text-muted"
                 }`}
               >
-                {NOTE_LABEL[note.kind] ?? "Note"}
+                {noteLabel(lang, note.kind)}
               </span>
-              <p className="mt-1">{note.body}</p>
+              <p className="mt-1">{say(note.body)}</p>
             </li>
           ))}
         </ul>
@@ -319,16 +329,17 @@ function PricingReportSection({
           download
           className="flex min-h-11 items-center justify-center rounded-full bg-chile px-4 text-sm font-bold text-ink"
         >
-          Download {place.shortName} PDF
+          {t.download(place.shortName)}
         </a>
       ) : null}
     </section>
   );
 }
 
-function PricingLineCard({ line }: { line: PricingReport["lines"][number] }) {
+function PricingLineCard({ line, lang }: { line: PricingReport["lines"][number]; lang: Lang }) {
   const addon = line.kind === "addon";
   const price = addon ? plusMoney : dashMoney;
+  const t = dict(lang).pricing;
   const vsTone = line.vsInStore !== null && line.vsInStore < 0 ? "bad" : line.vsInStore !== null && line.vsInStore >= 0 ? "good" : "default";
 
   return (
@@ -338,31 +349,28 @@ function PricingLineCard({ line }: { line: PricingReport["lines"][number] }) {
           <h4 className="text-base font-semibold leading-5 break-words">{line.name}</h4>
           {line.squareSold30d !== null ? (
             <p className="mt-1 text-xs text-muted">
-              {number(line.squareSold30d)} sold in-store · last 30 days
+              {t.sold(number(line.squareSold30d))}
             </p>
           ) : null}
         </div>
-        <StatusBadge status={line.status} />
+        <StatusBadge status={line.status} lang={lang} />
       </div>
       <div className="mt-3 grid grid-cols-2 gap-2">
-        <Stat label="In-store (Square)" value={price(line.inStorePrice)} />
-        <Stat
-          label="DoorDash now"
-          value={line.onDoorDash ? price(line.doorDashPrice) : "Not on menu"}
-        />
-        <Stat label="Markup" value={markupLabel(line.markupPct)} />
-        <Stat label="You keep now" value={dashMoney(line.keepNow)} />
-        <Stat label="vs in-store" value={deltaMoney(line.vsInStore)} tone={vsTone} />
-        <Stat label="Break-even DD" value={price(line.breakEvenPrice)} />
-        <Stat label="Change needed" value={deltaMoney(line.changeNeeded)} />
-        <Stat label="You'd keep" value={dashMoney(line.keepRecommended)} />
+        <Stat label={t.inStore} value={price(line.inStorePrice)} />
+        <Stat label={t.ddNow} value={line.onDoorDash ? price(line.doorDashPrice) : t.notOnMenuValue} />
+        <Stat label={t.markup} value={markupLabel(line.markupPct)} />
+        <Stat label={t.keepNow} value={dashMoney(line.keepNow)} />
+        <Stat label={t.vsInStore} value={deltaMoney(line.vsInStore)} tone={vsTone} />
+        <Stat label={t.breakEven} value={price(line.breakEvenPrice)} />
+        <Stat label={t.changeNeeded} value={deltaMoney(line.changeNeeded)} />
+        <Stat label={t.youdKeep} value={dashMoney(line.keepRecommended)} />
       </div>
       <div className="mt-2">
-        <Stat label="Recommended DD price" value={price(line.recommendedPrice)} emphasis />
+        <Stat label={t.recommended} value={price(line.recommendedPrice)} emphasis />
       </div>
       {line.footnote ? (
         <p className="mt-3 rounded-xl bg-chile px-3 py-2 text-sm leading-5 font-medium text-ink">
-          {line.footnote}
+          {localizeStored(lang, line.footnote)}
         </p>
       ) : null}
     </Card>

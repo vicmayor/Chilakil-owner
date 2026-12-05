@@ -1,16 +1,22 @@
+import type { Metadata } from "next";
 import { prisma } from "@/lib/db";
 import { getLocationScope } from "@/lib/scope";
 import { locationIdsForScope, isCombinedScope } from "@/lib/location";
-import { formatShortDate } from "@/lib/dates";
-import { moneyExact, number, platformLabel } from "@/lib/format";
+import { moneyExact, number } from "@/lib/format";
+import { dict, platformName, shortDate } from "@/lib/i18n";
+import { getLang } from "@/lib/lang";
 import { RecordCard } from "@/components/design/record-card";
 import { TopBar } from "@/components/top-bar";
 import { Card, CombinedBadge, LocationDot } from "@/components/ui";
 
-export const metadata = { title: "Marketing" };
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dict(await getLang()).marketing.meta };
+}
 
 export default async function MarketingPage() {
   const scope = await getLocationScope();
+  const lang = await getLang();
+  const t = dict(lang).marketing;
   const ids = locationIdsForScope(scope);
   const campaigns = await prisma.marketingCampaign.findMany({
     where: {
@@ -19,50 +25,45 @@ export default async function MarketingPage() {
     orderBy: { startDate: "desc" },
   });
 
-  const scoped = campaigns.filter((c) => {
-    if (c.locationId === null) return true;
-    return ids.includes(c.locationId as "glendale" | "avondale");
+  const scoped = campaigns.filter((campaign) => {
+    if (campaign.locationId === null) return true;
+    return ids.includes(campaign.locationId as "glendale" | "avondale");
   });
-  const spend = scoped
-    .filter((c) => c.locationId !== null)
-    .reduce((s, c) => s + c.spend, 0);
+  const spend = scoped.filter((campaign) => campaign.locationId !== null).reduce((sum, campaign) => sum + campaign.spend, 0);
 
   return (
     <>
-      <TopBar title="Marketing" subtitle="Spend stays on the location that bought it" scope={scope} />
+      <TopBar title={t.title} subtitle={t.subtitle} scope={scope} />
       <main className="grid gap-4 px-4 py-4 md:grid-cols-2 md:px-6">
         <Card className="md:col-span-2">
-          {isCombinedScope(scope) ? <CombinedBadge /> : <LocationDot id={ids[0]} />}
+          {isCombinedScope(scope) ? <CombinedBadge lang={lang} /> : <LocationDot id={ids[0]} />}
           <p className="font-display mt-2 text-3xl font-extrabold tabular">{moneyExact(spend)}</p>
-          <p className="text-sm text-muted">Location-assigned spend in this list (brand drafts = $0)</p>
+          <p className="text-sm text-muted">{t.spendNote}</p>
         </Card>
-        {scoped.map((c) => (
+        {scoped.map((campaign) => (
           <RecordCard
-            key={c.id}
-            title={c.name}
-            status={c.status}
-            statusTone={c.status === "active" ? "ok" : "muted"}
-            kicker={
-              c.locationId ? (
-                <LocationDot id={c.locationId} />
-              ) : (
-                <span>Brand — no location spend</span>
-              )
-            }
+            key={campaign.id}
+            title={campaign.name}
+            status={t.status(campaign.status)}
+            statusTone={campaign.status === "active" ? "ok" : "muted"}
+            kicker={campaign.locationId ? <LocationDot id={campaign.locationId} /> : <span>{t.brand}</span>}
             fields={[
-              { label: "Channel", value: platformLabel(c.channel) },
+              { label: t.channel, value: platformName(lang, campaign.channel) },
               {
-                label: "Dates",
-                value: `${formatShortDate(c.startDate)}${c.endDate ? ` – ${formatShortDate(c.endDate)}` : ""}`,
+                label: t.dates,
+                value: `${shortDate(lang, campaign.startDate)}${campaign.endDate ? ` – ${shortDate(lang, campaign.endDate)}` : ""}`,
               },
-              { label: "Spend", value: moneyExact(c.spend) },
+              { label: t.spend, value: moneyExact(campaign.spend) },
               {
-                label: "Reach",
-                value: `${c.impressions != null ? number(c.impressions) : "—"} impr · ${c.clicks != null ? number(c.clicks) : "—"} taps`,
+                label: t.reach,
+                value: t.reachValue(
+                  campaign.impressions != null ? number(campaign.impressions) : "—",
+                  campaign.clicks != null ? number(campaign.clicks) : "—",
+                ),
               },
             ]}
           >
-            {c.notes ? <p className="text-sm leading-5 text-muted">{c.notes}</p> : null}
+            {campaign.notes ? <p className="text-sm leading-5 text-muted">{campaign.notes}</p> : null}
           </RecordCard>
         ))}
       </main>

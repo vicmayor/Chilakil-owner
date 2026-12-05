@@ -1,6 +1,7 @@
 import type { Metadata, Viewport } from "next";
 import { Geist } from "next/font/google";
 import "./globals.css";
+import { dict } from "@/lib/i18n";
 import { getLang } from "@/lib/lang";
 
 const geist = Geist({
@@ -8,13 +9,14 @@ const geist = Geist({
   subsets: ["latin"],
 });
 
-export const metadata: Metadata = {
+export async function generateMetadata(): Promise<Metadata> {
+  const t = dict(await getLang()).meta;
+  return {
   title: {
-    default: "Chilakil Owner",
-    template: "%s · Chilakil Owner",
+    default: t.app,
+    template: `%s · ${t.app}`,
   },
-  description:
-    "Mobile owner app for Chilakil To Go — Glendale restaurant and Avondale food trailer, tracked separately.",
+  description: t.description,
   applicationName: "Chilakil Owner",
   appleWebApp: {
     capable: true,
@@ -30,7 +32,8 @@ export const metadata: Metadata = {
     ],
     apple: [{ url: "/apple-touch-icon.png", sizes: "180x180", type: "image/png" }],
   },
-};
+  };
+}
 
 export const viewport: Viewport = {
   width: "device-width",

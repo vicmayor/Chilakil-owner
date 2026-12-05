@@ -1,12 +1,18 @@
 import { prisma } from "@/lib/db";
 import { getLocationScope } from "@/lib/scope";
-import { LOCATIONS, isLocationId, locationIdsForScope } from "@/lib/location";
+import { isLocationId, locationIdsForScope } from "@/lib/location";
+import type { Metadata } from "next";
 import { moneyExact, pct } from "@/lib/format";
 import { menuUnitCost, pricedRecipeCost } from "@/lib/food-cost";
+import { dict, placeTitle } from "@/lib/i18n";
+import { getLang } from "@/lib/lang";
 import { Accordion } from "@/components/design/accordion";
 import { TopBar } from "@/components/top-bar";
 import { Card, LocationDot } from "@/components/ui";
-export const metadata = { title: "Menu & Recipes" };
+
+export async function generateMetadata(): Promise<Metadata> {
+  return { title: dict(await getLang()).menu.meta };
+}
 
 function moneyOrBlank(amount: number | null): string {
   return amount == null ? "—" : moneyExact(amount);
@@ -14,6 +20,8 @@ function moneyOrBlank(amount: number | null): string {
 
 export default async function MenuPage() {
   const scope = await getLocationScope();
+  const lang = await getLang();
+  const t = dict(lang).menu;
   const ids = locationIdsForScope(scope);
   const recipes = await prisma.recipe.findMany({
     where: { locationId: { in: ids } },
@@ -30,7 +38,7 @@ export default async function MenuPage() {
 
   return (
     <>
-      <TopBar title="Menu & recipes" subtitle="Each kitchen has its own costing" scope={scope} />
+      <TopBar title={t.title} subtitle={t.subtitle} scope={scope} />
       <main className="space-y-4 px-4 py-4 md:grid md:grid-cols-2 md:px-6">
         {ids.map((id) => {
           const locRecipes = recipes.filter((r) => r.locationId === id);
@@ -39,9 +47,10 @@ export default async function MenuPage() {
           return (
             <Accordion
               key={id}
-              title={isLocationId(id) ? LOCATIONS[id].name : id}
+              title={isLocationId(id) ? placeTitle(lang, id) : id}
               count={locRecipes.length}
               pending={lowCount}
+              lang={lang}
               defaultOpen
             >
               <div className="mb-3">
@@ -68,10 +77,10 @@ export default async function MenuPage() {
                         <p className="tabular text-sm font-semibold">{price == null ? "—" : moneyExact(price)}</p>
                         <p className="text-xs text-muted">
                           {price != null && price > 0 && cost != null
-                            ? `${pct(cost / price)} food`
+                            ? `${pct(cost / price)} ${t.food}`
                             : price == null
-                              ? "Not priced"
-                              : "Cost incomplete"}
+                              ? t.notPriced
+                              : t.costIncomplete}
                         </p>
                       </div>
                     </div>
@@ -95,7 +104,7 @@ export default async function MenuPage() {
                 );
               })}
               <Card>
-                <h3 className="text-sm font-semibold">On-hand highlights</h3>
+                <h3 className="text-sm font-semibold">{t.onHand}</h3>
                 <ul className="mt-2 divide-y divide-line">
                   {locIng
                     .filter((ing) => ing.reorderPoint > 0 || ing.onHand > 0)
@@ -106,7 +115,7 @@ export default async function MenuPage() {
                           <span>
                             {ing.name}
                             {low ? (
-                              <span className="ml-2 text-[10px] font-bold uppercase text-warn">reorder</span>
+                              <span className="ml-2 text-[10px] font-bold uppercase text-warn">{t.reorder}</span>
                             ) : null}
                           </span>
                           <span className="tabular text-muted">
@@ -117,7 +126,7 @@ export default async function MenuPage() {
                     })}
                 </ul>
                 {locIng.every((ing) => ing.reorderPoint === 0 && ing.onHand === 0) ? (
-                  <p className="mt-2 text-sm text-muted">No on-hand counts for this kitchen.</p>
+                  <p className="mt-2 text-sm text-muted">{t.noCounts}</p>
                 ) : null}
               </Card>
             </Accordion>
