@@ -45,6 +45,8 @@ async function main() {
   await prisma.shift.deleteMany();
   await prisma.employee.deleteMany();
   await prisma.marketingCampaign.deleteMany();
+  await prisma.adDailyStat.deleteMany();
+  await prisma.adCampaign.deleteMany();
   await prisma.review.deleteMany();
   await prisma.customerMessage.deleteMany();
   await prisma.menuItem.deleteMany();
@@ -503,6 +505,7 @@ async function main() {
   await seedPeople(today);
   await seedInboxAndReviews();
   await seedMarketing(today);
+  await seedAds(today);
   await seedIntegrations();
   await seedAlerts(today);
   await seedDoorDashWeeks(today);
@@ -1377,3 +1380,65 @@ main()
     await prisma.$disconnect();
     process.exit(1);
   });
+
+/**
+ * Sample ads (SEED_SAMPLE only). Meta is "Muestra" data shaped like the real feed.
+ * Google and TikTok are marked isExample so they never reach Contabilidad.
+ * One Meta campaign has no location tag ("Sin local") and counts only in Todos.
+ */
+async function seedAds(today: string) {
+  const campaigns = [
+    { externalId: "sample-meta-1", platform: "meta", name: "Chilaquiles Glendale · Mensajes", locationId: GLENDALE, status: "active", objective: "messages", isExample: false, daily: 24, ctr: 0.021, cpc: 0.48, rate: 0.11, reach: 0.42 },
+    { externalId: "sample-meta-2", platform: "meta", name: "Brunch fin de semana · Cómo llegar", locationId: GLENDALE, status: "active", objective: "directions", isExample: false, daily: 16, ctr: 0.018, cpc: 0.55, rate: 0.14, reach: 0.45 },
+    { externalId: "sample-meta-3", platform: "meta", name: "Trailer Avondale · Mensajes", locationId: AVONDALE, status: "active", objective: "messages", isExample: false, daily: 12, ctr: 0.024, cpc: 0.41, rate: 0.1, reach: 0.5 },
+    { externalId: "sample-meta-4", platform: "meta", name: "Catering oficinas · Llamadas", locationId: null, status: "paused", objective: "calls", isExample: false, daily: 9, ctr: 0.012, cpc: 0.82, rate: 0.05, reach: 0.55 },
+    { externalId: "example-google-1", platform: "google", name: "Búsqueda “chilaquiles near me”", locationId: GLENDALE, status: "active", objective: "calls", isExample: true, daily: 14, ctr: 0.062, cpc: 1.15, rate: 0.09, reach: 0.8 },
+    { externalId: "example-google-2", platform: "google", name: "Maps Avondale", locationId: AVONDALE, status: "active", objective: "directions", isExample: true, daily: 8, ctr: 0.048, cpc: 0.92, rate: 0.16, reach: 0.8 },
+    { externalId: "example-tiktok-1", platform: "tiktok", name: "Video chilaquiles en 15 s", locationId: GLENDALE, status: "active", objective: "purchases", isExample: true, daily: 10, ctr: 0.009, cpc: 0.38, rate: 0.03, reach: 0.35 },
+    { externalId: "example-tiktok-2", platform: "tiktok", name: "Trailer en eventos", locationId: AVONDALE, status: "paused", objective: "directions", isExample: true, daily: 6, ctr: 0.008, cpc: 0.44, rate: 0.06, reach: 0.4 },
+  ];
+  const wave = (seed: number) => {
+    const x = Math.sin(seed) * 10000;
+    return x - Math.floor(x);
+  };
+  for (const [index, c] of campaigns.entries()) {
+    const row = await prisma.adCampaign.create({
+      data: {
+        platform: c.platform,
+        externalId: c.externalId,
+        name: c.name,
+        status: c.status,
+        objective: c.objective,
+        locationId: c.locationId,
+        isExample: c.isExample,
+      },
+    });
+    const stats = [];
+    for (let back = 62; back >= 1; back -= 1) {
+      if (c.status === "paused" && back <= 11) continue;
+      const date = shiftIsoDate(today, -back);
+      const seed = index * 97 + back;
+      const weekday = new Date(`${date}T12:00:00Z`).getUTCDay();
+      const busy = weekday === 0 || weekday === 6 ? 1.25 : 1;
+      const spend = Math.round(c.daily * busy * (0.8 + 0.4 * wave(seed)) * 100) / 100;
+      const clicks = Math.round(spend / (c.cpc * (0.85 + 0.3 * wave(seed + 1))));
+      const impressions = Math.round(clicks / (c.ctr * (0.85 + 0.3 * wave(seed + 2))));
+      const results = Math.round(clicks * c.rate * (0.7 + 0.6 * wave(seed + 3)));
+      const main = Math.round(results * 0.7);
+      const rest = results - main;
+      stats.push({
+        campaignId: row.id,
+        date,
+        spend,
+        impressions,
+        reach: Math.round(impressions * c.reach),
+        clicks,
+        messages: c.objective === "messages" ? main : Math.round(rest / 2),
+        calls: c.objective === "calls" ? main : c.objective === "messages" ? rest - Math.round(rest / 2) : Math.round(rest / 2),
+        directions: c.objective === "directions" ? main : c.objective === "messages" ? Math.round(rest / 2) : 0,
+        purchases: c.objective === "purchases" ? main : 0,
+      });
+    }
+    await prisma.adDailyStat.createMany({ data: stats });
+  }
+}

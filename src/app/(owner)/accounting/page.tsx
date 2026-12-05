@@ -12,6 +12,9 @@ import { listAccounts, loadStatement, syncLedger } from "@/lib/accounting-store"
 import { PageHeader } from "@/components/design/page-header";
 import { Body, ChangePill, EmptyCard, Footnote, SectionTitle, WhiteCard } from "@/components/design/c2";
 import { AccountingEntryForm } from "@/components/accounting-entry-form";
+import { adBooksNote } from "@/lib/ads-store";
+import { AD_PLATFORM_NAMES } from "@/lib/ads";
+import { monthText } from "@/components/marketing/parts";
 
 export async function generateMetadata(): Promise<Metadata> {
   return { title: dict(await getLang()).accounting.meta };
@@ -42,11 +45,13 @@ export default async function AccountingPage({
   const range = periodRange(anchor);
   const prior = periodRange(shiftAnchor(anchor, -1));
   await syncLedger(session.id);
-  const [statement, previous, accounts] = await Promise.all([
+  const [statement, previous, accounts, ads] = await Promise.all([
     loadStatement(scope, range, lang),
     loadStatement(scope, prior, lang),
     listAccounts(),
+    adBooksNote(scope, range),
   ]);
+  const tm = dict(lang).marketing.books;
   const delta = changeRatio(statement.profit, previous.profit);
   const query = (next = anchor) => `/accounting?view=${next.view}&at=${anchorParam(next)}`;
   const expenseAccounts = accounts
@@ -120,6 +125,21 @@ export default async function AccountingPage({
         <SectionTitle>{t.expenses}</SectionTitle>
         <Lines rows={statement.expenses} empty={t.empty} totalLabel={t.expenseTotal} total={statement.expenseTotal} />
         {statement.expenses.some((row) => row.code === "5200") ? null : <Footnote>{t.noLabor}</Footnote>}
+        {ads.posted.length > 0 ? (
+          <Footnote>
+            {tm.included(
+              moneyExact(ads.posted.reduce((sum, row) => sum + row.amount, 0)),
+              ads.posted.map((row) => AD_PLATFORM_NAMES[row.platform]).join(", "),
+            )}
+          </Footnote>
+        ) : null}
+        {ads.skipped.map((row) => (
+          <Footnote key={`${row.platform}-${row.locationId}-${row.month}`}>
+            {tm.skipped(AD_PLATFORM_NAMES[row.platform], LOCATIONS[row.locationId].shortName, monthText(lang, row.month), moneyExact(row.amount))}
+          </Footnote>
+        ))}
+        {ads.untagged > 0 ? <Footnote>{tm.untagged(moneyExact(ads.untagged))}</Footnote> : null}
+        {ads.posted.length > 0 || ads.skipped.length > 0 ? <Footnote>{tm.hint}</Footnote> : null}
         <WhiteCard className="px-4 py-4">
           <div className="flex items-baseline justify-between">
             <span className="text-base font-semibold">{t.profit}</span>
