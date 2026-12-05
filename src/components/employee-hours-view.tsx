@@ -1,4 +1,5 @@
 import { PageHeader } from "@/components/design/page-header";
+import { InventoryPermissionsCard } from "@/components/inventory-permissions-card";
 import {
   Body,
   delay,
@@ -27,6 +28,7 @@ import {
   type Lang,
 } from "@/lib/i18n";
 import type { TeamHoursStatus } from "@/lib/team-hours-mapper";
+import type { InventoryPermissionsResult } from "@/lib/team-inventory-permissions";
 
 /** Equipo (Concepto 2). Read-only: hours come from Chilakil Team. */
 export function EmployeeHoursScreen({
@@ -34,11 +36,13 @@ export function EmployeeHoursScreen({
   scope,
   connected,
   lang,
+  permissions,
 }: {
   view: EmployeeHoursView;
   scope: LocationScope;
   connected: boolean;
   lang: Lang;
+  permissions: InventoryPermissionsResult;
 }) {
   const t = dict(lang);
   const team = buildTeamNow(view);
@@ -104,6 +108,7 @@ export function EmployeeHoursScreen({
       </PageHeader>
 
       <Body>
+        <InventoryPermissionsCard result={permissions} scope={scope} lang={lang} />
         {connected ? null : <EmptyCard title={t.team.notConnected} body={t.team.notConnectedBody} />}
         {view.lastError ? (
           <div className="rounded-[22px] bg-card px-4 py-3 text-sm text-danger shadow-[inset_0_0_0_1.5px_#C4321F]">

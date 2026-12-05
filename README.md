@@ -155,6 +155,12 @@ A product is pending once when its status is low, out, or unreviewed, or its pur
 
 `401`, `403`, `400`, `405`, `503`, and network errors leave the last rows in place.
 
+Inventario and Equipo also show who may send inventory entries. That card is read-only: Owner does not change Team permissions. It uses the same key and base URL:
+
+`GET {base}/api/v1/inventory-permissions?location=Glendale|Avondale`
+
+`configured: false` means the employee still uses Team’s default rule. Glendale lists people allowed at Glendale, Avondale lists Avondale, and Todos lists each person once with their locations. It does not add the two stores together. A `404` (Team not upgraded yet) or any other failure keeps the last good list for this server process. With no list yet, the card says **Disponible cuando se actualice Team** and the rest of the page still loads.
+
 ```bash
 curl -X POST -H "Authorization: Bearer $INGEST_TOKEN" "$APP_URL/api/sync/inventory"
 ```
