@@ -5,8 +5,9 @@ import { getLang } from "@/lib/lang";
 import { dict, scopeName } from "@/lib/i18n";
 import { phoenixToday } from "@/lib/dates";
 import { moneyExact } from "@/lib/format";
-import { LOCATIONS } from "@/lib/location";
+import { isLocationId, LOCATIONS } from "@/lib/location";
 import { linesToPdf, workbookXlsx, zipBuffers, type WorkbookSheet } from "@/lib/accounting-export";
+import { CASH_WAGE_SHEET } from "@/lib/tax-pack";
 import { loadTaxInputs, syncLedger, taxViews } from "@/lib/accounting-store";
 
 export async function GET(request: NextRequest) {
@@ -61,6 +62,33 @@ export async function GET(request: NextRequest) {
       ],
     },
     {
+      name: CASH_WAGE_SHEET,
+      rows: [
+        [t.cashFlagNote],
+        [t.workerName, "Q1", "Q2", "Q3", "Q4", t.cashYear, t.cashFlag],
+        ...pack.cash.workers.map((person) => [
+          person.workerName,
+          moneyExact(person.quarters[0].amount),
+          moneyExact(person.quarters[1].amount),
+          moneyExact(person.quarters[2].amount),
+          moneyExact(person.quarters[3].amount),
+          moneyExact(person.yearTotal),
+          t.cashFlag,
+        ]),
+        [],
+        [t.workerName, t.location, t.date, t.payWeek, t.amount, t.estimateVsPaid, t.note],
+        ...pack.cashLines.map((row) => [
+          row.workerName,
+          isLocationId(row.locationId) ? LOCATIONS[row.locationId].shortName : row.locationId,
+          row.date,
+          `${row.periodStart} – ${row.periodEnd}`,
+          moneyExact(row.amount),
+          row.estimatedPay == null ? "" : moneyExact(row.estimatedPay),
+          row.note,
+        ]),
+      ],
+    },
+    {
       name: "Vendors",
       rows: [[t.vendor, t.amount, t.form1099], ...pack.vendors.map((vendor) => [vendor.vendor, moneyExact(vendor.amount), vendor.form1099 ? t.form1099 : t.under600])],
     },
@@ -77,6 +105,8 @@ export async function GET(request: NextRequest) {
     `${t.tptOwes} ${moneyExact(pack.tpt.yearTotal.restaurantOwes)}`,
     `${t.tptMarketplace} ${moneyExact(pack.tpt.yearTotal.marketplaceRemits)}`,
     `${t.payroll} ${moneyExact(pack.payroll.pay)}`,
+    `${t.cashWages} ${moneyExact(pack.cash.yearTotal)}`,
+    t.cashFlagNote,
     `${t.form1099} ${pack.vendors.filter((vendor) => vendor.form1099).length}`,
     `${t.receipts} ${pack.receipts.length}`,
     t.tptDoorDash,

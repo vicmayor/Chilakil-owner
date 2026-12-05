@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
-import { addAccount, addManualEntry, renameAccount, setTaxLine, setTaxPreset } from "@/lib/accounting-store";
+import { addAccount, addManualEntry, addPayrollWorker, recordCashWage, renameAccount, setPayMethod, setTaxLine, setTaxPreset } from "@/lib/accounting-store";
 import { isAccountKind } from "@/lib/accounting";
 import { parseTaxPreset } from "@/lib/tax-pack";
 import { isLocationId } from "@/lib/location";
@@ -43,6 +43,44 @@ export async function renameAccountAction(formData: FormData): Promise<void> {
   const lang = formData.get("lang") === "en" ? "en" : "es";
   await renameAccount(String(formData.get("code") ?? ""), lang, String(formData.get("name") ?? ""));
   revalidatePath("/accounting");
+}
+
+export async function setPayMethodAction(formData: FormData): Promise<void> {
+  const userId = await ownerId();
+  if (!userId) return;
+  await setPayMethod(String(formData.get("workerId") ?? ""), String(formData.get("payMethod") ?? ""));
+  revalidatePath("/accounting/payroll");
+}
+
+export async function addPayrollWorkerAction(formData: FormData): Promise<{ ok: boolean; error?: string }> {
+  const userId = await ownerId();
+  if (!userId) return { ok: false, error: "owner" };
+  const saved = await addPayrollWorker(String(formData.get("name") ?? ""));
+  if (!saved) return { ok: false, error: "name" };
+  revalidatePath("/accounting/payroll");
+  return { ok: true };
+}
+
+export async function recordCashWageAction(formData: FormData): Promise<{ ok: boolean; error?: string }> {
+  const userId = await ownerId();
+  if (!userId) return { ok: false, error: "owner" };
+  const locationId = String(formData.get("locationId") ?? "");
+  if (!isLocationId(locationId)) return { ok: false, error: "location" };
+  const result = await recordCashWage({
+    userId,
+    workerId: String(formData.get("workerId") ?? ""),
+    locationId,
+    date: String(formData.get("date") ?? ""),
+    periodDate: String(formData.get("periodDate") ?? ""),
+    amount: Number(String(formData.get("amount") ?? "").replace(/[$,]/g, "")),
+    note: String(formData.get("note") ?? ""),
+  });
+  if (!result.ok) return result;
+  revalidatePath("/accounting/payroll");
+  revalidatePath("/accounting");
+  revalidatePath("/accounting/taxes");
+  revalidatePath("/employees");
+  return { ok: true };
 }
 
 export async function setTaxPresetAction(formData: FormData): Promise<void> {

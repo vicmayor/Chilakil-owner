@@ -163,7 +163,7 @@ export type BookLine = {
   date: string;
   accountCode: string;
   amount: number;
-  source: "square" | "doordash" | "ubereats" | "labor" | "manual" | "adjustment";
+  source: "square" | "doordash" | "ubereats" | "labor" | "cash" | "manual" | "adjustment";
   sourceKey: string;
   memo: string;
   vendor?: string | null;

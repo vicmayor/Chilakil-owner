@@ -21,6 +21,7 @@ model User {
   createdAt     DateTime @default(now())
   passkeys      Passkey[]
   ledgerEntries LedgerEntry[]
+  cashWagePayments CashWagePayment[]
 }
 
 /// A discoverable passkey (Face ID on iPhone). Credential material only — never a password.
@@ -79,6 +80,7 @@ model Location {
   pricingReports        DoorDashPricingReport[]
   foodCostProfile       FoodCostProfile?
   ledgerEntries         LedgerEntry[]
+  cashWagePayments      CashWagePayment[]
 }
 
 model Order {
@@ -347,6 +349,8 @@ model EmployeeHoursPeriod {
   days               EmployeeHoursDay[]
   appliedHourlyRates EmployeeHoursAppliedRate[]
   openShifts         EmployeeHoursOpenShift[]
+
+  cashPayments       CashWagePayment[]
 
   @@unique([locationId, periodStart, employeeId])
   @@index([locationId, periodStart])
@@ -701,6 +705,48 @@ model AccountingSettings {
   taxPreset String @default("schedule_c")
 }
 
+/// One person the restaurant pays. Team hours share a row per Team employee id.
+/// Someone who is not in Team is added by hand. Pay method is per person.
+model PayrollWorker {
+  id             String   @id @default(cuid())
+  /// Team employee id. Null when the owner added the person by hand.
+  teamEmployeeId String?  @unique
+  name           String
+  /// payroll | cash | mixed
+  payMethod      String   @default("payroll")
+  createdAt      DateTime @default(now())
+  payments       CashWagePayment[]
+}
+
+/// Append-only cash wage. A correction is another row, never an update or a delete.
+model CashWagePayment {
+  id               String              @id @default(cuid())
+  workerId         String
+  worker           PayrollWorker       @relation(fields: [workerId], references: [id], onDelete: Restrict)
+  locationId       String
+  location         Location            @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  /// Phoenix civil date the cash was paid, YYYY-MM-DD.
+  date             String
+  /// Sunday–Saturday pay period the wages cover.
+  periodStart      String
+  periodEnd        String
+  amount           Decimal             @db.Decimal(12, 2)
+  note             String              @default("")
+  /// Team hours for this person, location, and week, when a row exists.
+  hoursPeriodId    String?
+  hoursPeriod      EmployeeHoursPeriod? @relation(fields: [hoursPeriodId], references: [id], onDelete: SetNull)
+  /// Set when this row corrects an earlier payment. The original stays.
+  adjustsPaymentId String?
+  createdById      String
+  createdBy        User                @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt        DateTime            @default(now())
+
+  @@index([locationId, periodStart])
+  @@index([workerId, periodStart])
+  @@index([date])
+  @@index([createdById])
+}
+
 /// Append-only book. A wrong amount is fixed with another row, never an update or a delete.
 model LedgerEntry {
   id             String   @id @default(cuid())
@@ -712,7 +758,7 @@ model LedgerEntry {
   date           String
   /// Signed cents-safe dollars. Positive follows the account's normal balance.
   amount         Decimal  @db.Decimal(12, 2)
-  /// square | doordash | ubereats | labor | manual | adjustment
+  /// square | doordash | ubereats | labor | cash | manual | adjustment
   source         String
   /// Stable id of the fact. Adjustments reuse it so the net can be rechecked.
   sourceKey      String

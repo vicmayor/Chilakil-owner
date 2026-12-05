@@ -4,7 +4,6 @@ import {
   DEFAULT_ACCOUNTS,
   buildPnl,
   doorDashFacts,
-  laborFacts,
   planPostings,
   squareFacts,
   uberFacts,
@@ -17,6 +16,7 @@ import {
 } from "@/lib/accounting";
 import {
   accountsAfterPreset,
+  cashWageReport,
   defaultTaxLine,
   groupByTaxLine,
   parseTaxPreset,
@@ -24,12 +24,22 @@ import {
   presetLine,
   tptReport,
   vendorTotals,
+  type CashWageInput,
   type PayrollDay,
   type TaxMapEntry,
   type TaxPreset,
   type TptRow,
   type VendorPayment,
 } from "@/lib/tax-pack";
+import {
+  parseMoney,
+  parsePayMethod,
+  payPeriodContaining,
+  selectLaborLines,
+  type CashWagePosting,
+  type EstimatedLaborDay,
+  type PayMethod,
+} from "@/lib/cash-wages";
 
 function money(value: { toNumber(): number } | number | null | undefined): number {
   if (value == null) return 0;
@@ -60,12 +70,15 @@ export async function ensureChart(): Promise<void> {
 
 export async function syncLedger(userId: string): Promise<number> {
   await ensureChart();
-  const [records, channels, doorDash, uber, days, accounts, existing] = await Promise.all([
+  const [records, channels, doorDash, uber, days, payments, accounts, existing] = await Promise.all([
     prisma.dailySalesRecord.findMany(),
     prisma.dailySales.findMany(),
     prisma.doorDashWeeklyReport.findMany(),
     prisma.uberEatsWeeklyReport.findMany(),
-    prisma.employeeHoursDay.findMany({ include: { period: { select: { locationId: true, employeeId: true } } } }),
+    prisma.employeeHoursDay.findMany({
+      include: { period: { select: { locationId: true, employeeId: true, periodStart: true } } },
+    }),
+    prisma.cashWagePayment.findMany({ include: { worker: { select: { id: true, name: true, teamEmployeeId: true } } } }),
     prisma.account.findMany(),
     prisma.ledgerEntry.groupBy({ by: ["sourceKey"], _sum: { amount: true } }),
   ]);
@@ -131,19 +144,35 @@ export async function syncLedger(userId: string): Promise<number> {
     );
   }
 
+  const laborDays: EstimatedLaborDay[] = [];
   for (const day of days) {
     if (!isLocationId(day.period.locationId)) continue;
-    desired.push(
-      ...laborFacts({
-        locationId: day.period.locationId,
-        employeeId: day.period.employeeId,
-        shiftId: day.shiftId,
-        date: day.date,
-        hours: money(day.hours),
-        hourlyRate: money(day.hourlyRate),
-      }),
-    );
+    laborDays.push({
+      locationId: day.period.locationId,
+      employeeId: day.period.employeeId,
+      periodStart: day.period.periodStart,
+      shiftId: day.shiftId,
+      date: day.date,
+      hours: money(day.hours),
+      hourlyRate: money(day.hourlyRate),
+    });
   }
+  const cash: CashWagePosting[] = [];
+  for (const payment of payments) {
+    if (!isLocationId(payment.locationId)) continue;
+    cash.push({
+      id: payment.id,
+      locationId: payment.locationId,
+      workerId: payment.worker.id,
+      workerName: payment.worker.name,
+      teamEmployeeId: payment.worker.teamEmployeeId,
+      periodStart: payment.periodStart,
+      date: payment.date,
+      amount: money(payment.amount),
+      note: payment.note,
+    });
+  }
+  desired.push(...selectLaborLines(laborDays, cash));
 
   const posted = existing.map((row) => ({ sourceKey: row.sourceKey, amount: money(row._sum.amount) }));
   const plan = planPostings(posted, desired);
@@ -293,9 +322,150 @@ export async function setTaxPreset(preset: TaxPreset): Promise<void> {
   });
 }
 
+export async function ensurePayrollWorkers(): Promise<void> {
+  const periods = await prisma.employeeHoursPeriod.findMany({
+    select: { employeeId: true, employeeName: true, periodStart: true },
+    orderBy: { periodStart: "desc" },
+  });
+  const latest = new Map<string, string>();
+  for (const row of periods) {
+    if (!latest.has(row.employeeId)) latest.set(row.employeeId, row.employeeName);
+  }
+  for (const [teamEmployeeId, name] of latest) {
+    const existing = await prisma.payrollWorker.findUnique({ where: { teamEmployeeId } });
+    if (!existing) {
+      await prisma.payrollWorker.create({ data: { teamEmployeeId, name, payMethod: "payroll" } });
+      continue;
+    }
+    if (existing.name !== name) {
+      await prisma.payrollWorker.update({ where: { id: existing.id }, data: { name } });
+    }
+  }
+}
+
+export async function listPayrollWorkers() {
+  await ensurePayrollWorkers();
+  return prisma.payrollWorker.findMany({ orderBy: [{ name: "asc" }, { id: "asc" }] });
+}
+
+export async function setPayMethod(workerId: string, payMethod: string): Promise<boolean> {
+  const method = parsePayMethod(payMethod);
+  if (!method) return false;
+  const worker = await prisma.payrollWorker.findUnique({ where: { id: workerId } });
+  if (!worker) return false;
+  if (worker.payMethod === method) return true;
+  await prisma.payrollWorker.update({ where: { id: workerId }, data: { payMethod: method } });
+  return true;
+}
+
+export async function addPayrollWorker(name: string): Promise<boolean> {
+  const trimmed = name.trim();
+  if (!trimmed || trimmed.length > 80) return false;
+  await prisma.payrollWorker.create({ data: { name: trimmed, payMethod: "cash" } });
+  return true;
+}
+
+export async function recordCashWage(input: {
+  userId: string;
+  workerId: string;
+  locationId: LocationId;
+  date: string;
+  periodDate: string;
+  amount: number;
+  note: string;
+  adjustsPaymentId?: string | null;
+}): Promise<{ ok: true } | { ok: false; error: "worker" | "date" | "period" | "amount" | "note" }> {
+  const worker = await prisma.payrollWorker.findUnique({ where: { id: input.workerId } });
+  if (!worker) return { ok: false, error: "worker" };
+  if (!payPeriodContaining(input.date)) return { ok: false, error: "date" };
+  const period = payPeriodContaining(input.periodDate);
+  if (!period) return { ok: false, error: "period" };
+  const amount = parseMoney(String(input.amount));
+  if (amount == null) return { ok: false, error: "amount" };
+  const note = input.note.trim();
+  if (note.length > 240) return { ok: false, error: "note" };
+  const hours = worker.teamEmployeeId
+    ? await prisma.employeeHoursPeriod.findUnique({
+        where: {
+          locationId_periodStart_employeeId: {
+            locationId: input.locationId,
+            periodStart: period.periodStart,
+            employeeId: worker.teamEmployeeId,
+          },
+        },
+        select: { id: true },
+      })
+    : null;
+  await prisma.cashWagePayment.create({
+    data: {
+      workerId: worker.id,
+      locationId: input.locationId,
+      date: input.date,
+      periodStart: period.periodStart,
+      periodEnd: period.periodEnd,
+      amount,
+      note,
+      hoursPeriodId: hours?.id ?? null,
+      adjustsPaymentId: input.adjustsPaymentId || null,
+      createdById: input.userId,
+    },
+  });
+  await syncLedger(input.userId);
+  return { ok: true };
+}
+
+export type PayrollPaymentRow = {
+  id: string;
+  workerId: string;
+  workerName: string;
+  payMethod: PayMethod;
+  locationId: LocationId;
+  date: string;
+  periodStart: string;
+  periodEnd: string;
+  amount: number;
+  note: string;
+  hours: number | null;
+  estimatedPay: number | null;
+  createdAt: string;
+};
+
+export async function listCashWages(scope: LocationScope): Promise<PayrollPaymentRow[]> {
+  const ids = locationIdsForScope(scope);
+  const rows = await prisma.cashWagePayment.findMany({
+    where: { locationId: { in: ids } },
+    include: {
+      worker: true,
+      hoursPeriod: { select: { totalHours: true, grossPayEstimate: true } },
+    },
+    orderBy: [{ date: "desc" }, { createdAt: "desc" }],
+  });
+  return rows.flatMap((row) => {
+    if (!isLocationId(row.locationId)) return [];
+    const method = parsePayMethod(row.worker.payMethod) ?? "payroll";
+    return [
+      {
+        id: row.id,
+        workerId: row.workerId,
+        workerName: row.worker.name,
+        payMethod: method,
+        locationId: row.locationId,
+        date: row.date,
+        periodStart: row.periodStart,
+        periodEnd: row.periodEnd,
+        amount: money(row.amount),
+        note: row.note,
+        hours: row.hoursPeriod ? money(row.hoursPeriod.totalHours) : null,
+        estimatedPay: row.hoursPeriod ? money(row.hoursPeriod.grossPayEstimate) : null,
+        createdAt: row.createdAt.toISOString(),
+      },
+    ];
+  });
+}
+
 export async function loadTaxInputs(year: number) {
   const range = yearRange(year);
-  const [accounts, entries, days, settings] = await Promise.all([
+  const [accounts, entries, days, settings, payments] = await Promise.all([
     prisma.account.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.ledgerEntry.findMany({
       where: { date: { gte: range.start, lte: range.end } },
@@ -306,9 +476,42 @@ export async function loadTaxInputs(year: number) {
       include: { period: { select: { locationId: true, employeeId: true, employeeName: true } } },
     }),
     prisma.accountingSettings.findUnique({ where: { id: "default" } }),
+    prisma.cashWagePayment.findMany({
+      where: { date: { gte: range.start, lte: range.end } },
+      include: {
+        worker: true,
+        hoursPeriod: { select: { totalHours: true, grossPayEstimate: true } },
+      },
+      orderBy: { date: "asc" },
+    }),
   ]);
-  return { range, accounts, entries, days, preset: parseTaxPreset(settings?.taxPreset) };
+  const cashWages: CashWageDetail[] = payments.flatMap((row) => {
+    if (!isLocationId(row.locationId)) return [];
+    return [
+      {
+        workerId: row.workerId,
+        workerName: row.worker.name,
+        locationId: row.locationId,
+        date: row.date,
+        amount: money(row.amount),
+        periodStart: row.periodStart,
+        periodEnd: row.periodEnd,
+        hours: row.hoursPeriod ? money(row.hoursPeriod.totalHours) : null,
+        estimatedPay: row.hoursPeriod ? money(row.hoursPeriod.grossPayEstimate) : null,
+        note: row.note,
+      },
+    ];
+  });
+  return { range, accounts, entries, days, preset: parseTaxPreset(settings?.taxPreset), cashWages };
 }
+
+export type CashWageDetail = CashWageInput & {
+  periodStart: string;
+  periodEnd: string;
+  hours: number | null;
+  estimatedPay: number | null;
+  note: string;
+};
 
 export function taxViews(
   scope: LocationScope,
@@ -363,6 +566,8 @@ export function taxViews(
     tpt: tptReport(tptRows, scope, year),
     payroll: payrollSummary(payrollDays, scope, year),
     vendors: vendorTotals(payments, scope, year),
+    cash: cashWageReport(loaded.cashWages, scope, year),
+    cashLines: loaded.cashWages.filter((row) => locationIdsForScope(scope).includes(row.locationId as LocationId)),
     receipts: loaded.entries
       .filter((row) => row.receiptName && locationIdsForScope(scope).includes(row.locationId as LocationId))
       .map((row) => ({

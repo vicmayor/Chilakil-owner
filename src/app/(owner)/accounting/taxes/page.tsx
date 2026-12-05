@@ -179,6 +179,31 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
           </ul>
         )}
 
+        <SectionTitle action={<Link href="/accounting/payroll" className="text-sm text-muted">{t.cashLink}</Link>}>{t.cashWages}</SectionTitle>
+        <Footnote>{t.cashFlagNote}</Footnote>
+        <WhiteCard className="px-4 py-4">
+          <div className="flex justify-between">
+            <span>{t.cashYear}</span>
+            <span className="tabular font-semibold">{moneyExact(pack.cash.yearTotal)}</span>
+          </div>
+        </WhiteCard>
+        {pack.cash.workers.length === 0 ? <p className="px-1 text-sm text-muted">{t.cashEmpty}</p> : (
+          <ul className="rounded-[22px] bg-card px-4 py-1">
+            {pack.cash.workers.map((person) => (
+              <li key={person.workerId} className="border-b border-[#f0f0f0] py-3 last:border-b-0">
+                <div className="flex items-baseline justify-between gap-3">
+                  <span className="text-[15px] font-semibold">{person.workerName}</span>
+                  <span className="tabular font-semibold">{moneyExact(person.yearTotal)}</span>
+                </div>
+                <p className="mt-1 text-xs text-muted">
+                  {person.quarters.map((quarter) => `${quarter.quarter} ${moneyExact(quarter.amount)}`).join(" · ")}
+                </p>
+                <p className="mt-1 text-xs font-semibold text-danger">{t.cashFlag}</p>
+              </li>
+            ))}
+          </ul>
+        )}
+
         <SectionTitle>{t.vendors}</SectionTitle>
         {pack.vendors.length === 0 ? <p className="px-1 text-sm text-muted">{t.empty}</p> : (
           <ul className="rounded-[22px] bg-card px-4 py-1">

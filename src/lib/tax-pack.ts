@@ -299,6 +299,70 @@ export function payrollSummary(days: PayrollDay[], scope: LocationScope, year: n
   };
 }
 
+export const CASH_WAGE_SHEET = "Pagos en efectivo";
+
+export type CashWageInput = {
+  workerId: string;
+  workerName: string;
+  locationId: string;
+  date: string;
+  amount: number;
+};
+
+export type CashWageQuarterTotal = { quarter: "Q1" | "Q2" | "Q3" | "Q4"; amount: number };
+
+export type CashWageWorkerYear = {
+  workerId: string;
+  workerName: string;
+  quarters: CashWageQuarterTotal[];
+  yearTotal: number;
+  /** The accountant decides W-2 or 1099. The books only flag the cash. */
+  reportFlag: true;
+};
+
+export type CashWageReport = {
+  scope: LocationScope;
+  combined: boolean;
+  workers: CashWageWorkerYear[];
+  yearTotal: number;
+};
+
+const QUARTERS = ["Q1", "Q2", "Q3", "Q4"] as const;
+
+/** Cash wages per person, by the Phoenix date the cash was paid. */
+export function cashWageReport(rows: CashWageInput[], scope: LocationScope, year: number): CashWageReport {
+  const allowed = new Set(locationIdsForScope(scope));
+  const range = yearRange(year);
+  const people = new Map<string, { workerId: string; workerName: string; quarters: number[] }>();
+  for (const row of rows) {
+    if (!allowed.has(row.locationId as LocationId) || !inRange(row.date, range)) continue;
+    const month = Number(row.date.slice(5, 7));
+    if (month < 1 || month > 12) continue;
+    const person = people.get(row.workerId) ?? {
+      workerId: row.workerId,
+      workerName: row.workerName,
+      quarters: [0, 0, 0, 0],
+    };
+    person.workerName = row.workerName;
+    person.quarters[Math.floor((month - 1) / 3)] += cents(row.amount);
+    people.set(row.workerId, person);
+  }
+  const workers = [...people.values()]
+    .map((person) => {
+      const quarters = QUARTERS.map((quarter, index) => ({ quarter, amount: fromCents(person.quarters[index]) }));
+      const yearTotal = fromCents(person.quarters.reduce((sum, value) => sum + value, 0));
+      return { workerId: person.workerId, workerName: person.workerName, quarters, yearTotal, reportFlag: true as const };
+    })
+    .filter((person) => cents(person.yearTotal) !== 0)
+    .sort((a, b) => b.yearTotal - a.yearTotal || a.workerName.localeCompare(b.workerName));
+  return {
+    scope,
+    combined: scope === "all",
+    workers,
+    yearTotal: fromCents(workers.reduce((sum, person) => sum + cents(person.yearTotal), 0)),
+  };
+}
+
 export const FORM_1099_THRESHOLD = 600;
 
 export type VendorPayment = { locationId: string; date: string; vendor: string; amount: number; kind: AccountKind };
