@@ -161,6 +161,10 @@ curl -X POST -H "Authorization: Bearer $INGEST_TOKEN" "$APP_URL/api/sync/invento
 
 On production, apply the inventory tables with `npx prisma migrate deploy` before the first sync. The migration is `20261008100000_team_inventory`.
 
+Suggestions (run-out, low-stock, anomalies) are deterministic. They do not call an LLM. Each sync also tries `GET {base}/api/v1/inventory-events?location=&since=` with the same Owner key. `since` is epoch milliseconds. A 404 means Team has not shipped that route yet: Owner then records a status snapshot only when the product’s status, purchase, or delivery changes. Glendale and Avondale stay in separate history rows. The migration `20261205200000_inventory_suggestions` adds those tables and does not change existing ones.
+
+The same inventory cron also pulls Square order lines when `SQUARE_GLENDALE_ACCESS_TOKEN` / `SQUARE_GLENDALE_LOCATION_ID` or the Avondale pair is set. The token needs the Square scope `ORDERS_READ`. No new secret name is required. `POST /api/sync/square-orders` does the same pull on its own. Lines are stored per location. Link a Square item name to inventory products on the Inventory screen (one plate can use several products). Daily sales imports are unchanged and still have no item lines.
+
 ## Food cost workbook
 
 The Food Cost screen reads `Ingredient`, `Recipe`, `RecipeIngredient`, and `MenuItem` rows imported from `data/chilakil-to-go-food-cost.xlsx` (Ingredient Prices, Recipe Costing, and Menu Summary). The workbook is shared pricing, so the seed copies it onto both Glendale and Avondale. Blank purchase costs stay blank. The importer does not fill Al Pastor, Chicken, or any other empty price.

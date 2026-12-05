@@ -84,6 +84,10 @@ model Location {
   uberEatsWeeklyReports UberEatsWeeklyReport[]
   pricingReports        DoorDashPricingReport[]
   foodCostProfile       FoodCostProfile?
+  inventoryStatusEvents InventoryStatusEvent[]
+  squareOrderLines      SquareOrderLine[]
+  squareLineSync        SquareLineSyncState?
+  inventoryEventCursor  InventoryEventCursor?
   ledgerEntries         LedgerEntry[]
   cashWagePayments      CashWagePayment[]
   squarePayouts         SquarePayout[]
@@ -674,6 +678,106 @@ model DoorDashPricingLine {
   squareSold30d     Int?
 
   @@index([reportId, kind, sortOrder])
+}
+
+/// One observed inventory change for a product at one location.
+/// Team events are preferred. Sync snapshots fill in only when that endpoint is missing.
+/// Glendale and Avondale are separate rows. Nothing here is written back to Team.
+model InventoryStatusEvent {
+  id           String   @id @default(cuid())
+  locationId   String
+  location     Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  itemId       String
+  /// team-event | sync-snapshot
+  source       String
+  action       String?
+  statusBefore String?
+  statusAfter  String?
+  purchase     String?
+  delivery     String?
+  at           DateTime
+  actorLabel   String?
+  hasPhoto     Boolean  @default(false)
+  barcode      String?
+  dedupeKey    String   @unique
+
+  @@index([locationId, itemId, at])
+  @@index([barcode])
+}
+
+/// Barcodes seen on a catalog product. Kept for mismatch checks and later reorder suggestions.
+/// A barcode is a product attribute, not a location total.
+model InventoryKnownBarcode {
+  id          String   @id @default(cuid())
+  itemId      String
+  barcode     String
+  seenCount   Int      @default(1)
+  firstSeenAt DateTime
+  lastSeenAt  DateTime
+
+  @@unique([itemId, barcode])
+  @@index([barcode])
+}
+
+/// How far the Team inventory-events feed has been read for one location.
+/// source is "team-events" or "missing" (404 / not deployed yet).
+model InventoryEventCursor {
+  locationId String   @id
+  location   Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  cursorMs   BigInt   @default(0)
+  source     String?
+  updatedAt  DateTime @updatedAt
+}
+
+/// Read-only Square order line. One row per location, never combined.
+model SquareOrderLine {
+  id              String   @id @default(cuid())
+  locationId      String
+  location        Location @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  squareOrderId   String
+  lineUid         String
+  orderedAt       DateTime
+  phoenixDate     String
+  itemName        String
+  catalogObjectId String?
+  quantity        Decimal  @db.Decimal(14, 3)
+  grossCents      Int?
+  syncedAt        DateTime @default(now())
+
+  @@unique([locationId, squareOrderId, lineUid])
+  @@index([locationId, phoenixDate])
+}
+
+/// Owner-edited link from a Square item name to a Team inventory product.
+/// Chilaquiles can point at chips, eggs, and crema. unitsPerSale is how much one sale uses.
+model InventorySalesMap {
+  id           String   @id @default(cuid())
+  squareName   String
+  itemId       String
+  unitsPerSale Decimal  @default(1) @db.Decimal(12, 3)
+  updatedAt    DateTime @updatedAt
+
+  @@unique([squareName, itemId])
+}
+
+/// Stops the run-out alert from being written more than once per product, location, and Phoenix day.
+model InventoryRunoutNotice {
+  id         String   @id @default(cuid())
+  locationId String
+  itemId     String
+  date       String
+  createdAt  DateTime @default(now())
+
+  @@unique([locationId, itemId, date])
+}
+
+/// Last read-only Square order pull for one location.
+model SquareLineSyncState {
+  locationId     String    @id
+  location       Location  @relation(fields: [locationId], references: [id], onDelete: Cascade)
+  lastSuccessAt  DateTime?
+  lastError      String?
+  coveredThrough String?
 }
 
 model DoorDashPricingNote {

@@ -136,6 +136,27 @@ curl --fail-with-body \
 }
 ```
 
+## Eventos (cuando Team lo publique)
+
+`GET {base}/api/v1/inventory-events?location=glendale|avondale|all&since=<ms>`
+
+Misma clave de Owner y el mismo encabezado `Authorization: Bearer`. Solo lectura. `since` es milisegundos desde epoch (0 en la primera lectura).
+
+Si la ruta todavía no existe, responde `404`. Owner no falla la sincronización: guarda los cambios de estado que ve en cada sync del inventario actual. Cuando la ruta responde 200, esos eventos son el historial preferido.
+
+Cada elemento de `events`:
+
+- `product`: id estable del producto (el mismo `id` del inventario).
+- `location`: `glendale` o `avondale`.
+- `action`: texto de la acción, o null.
+- `statusBefore` / `statusAfter`: `unreviewed`, `sufficient`, `low`, `out`, o null.
+- `at`: instante en milisegundos.
+- `actorLabel`: nombre visible, o null.
+- `hasPhoto`: boolean.
+- `barcode`: texto o null. Owner lo guarda para detectar un código leído en el producto equivocado y para un pedido futuro.
+
+Un 401, 403 o 503 no borra el historial ya guardado.
+
 ## Errores
 
 - `401`: clave ausente, inválida o revocada.

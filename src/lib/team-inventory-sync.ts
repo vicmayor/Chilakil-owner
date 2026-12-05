@@ -10,6 +10,7 @@ import {
   type TeamInventoryClient,
   type TeamInventoryLocationQuery,
 } from "@/lib/team-inventory-client";
+import { loadInventorySnapshot, recordInventoryHistory } from "@/lib/inventory-history";
 import {
   mapTeamInventoryResponse,
   type MappedInventoryItem,
@@ -62,7 +63,22 @@ export async function syncTeamInventory(options?: {
     const payload = await client.fetchInventory(location);
     const mapped = mapTeamInventoryResponse(payload);
     if (!mapped.ok) throw new Error(mapped.error);
+    const previous = await loadInventorySnapshot(mapped.report, location);
     const counts = await replaceQueriedLocations(mapped.report, location);
+    try {
+      await recordInventoryHistory({
+        client,
+        requested: location,
+        report: mapped.report,
+        previous,
+        syncedAt: new Date(),
+      });
+    } catch (historyError) {
+      console.error(
+        "Inventory history was not saved",
+        historyError instanceof Error ? historyError.message : "unknown",
+      );
+    }
     await recordSyncSuccess(new Date(mapped.report.generatedAt), new Date());
     return { ok: true, connected: true, counts };
   } catch (error) {

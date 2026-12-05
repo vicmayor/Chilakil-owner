@@ -1,4 +1,5 @@
 import { bearerMatches } from "@/lib/ingest";
+import { syncSquareOrderLines } from "@/lib/square-orders";
 import { syncTeamInventory } from "@/lib/team-inventory-sync";
 
 // External schedulers should POST here about every 15 minutes during the day.
@@ -21,13 +22,23 @@ async function handle(request: Request) {
 
   try {
     const result = await syncTeamInventory();
-    return Response.json(result);
+    const square = await syncSquareQuietly();
+    return Response.json({ ...result, square });
   } catch (error) {
     console.error("Inventory sync failed", error instanceof Error ? error.message : "unknown");
     return Response.json(
       { ok: false, connected: true, counts: [], error: "Couldn't sync inventory." },
       { status: 502 },
     );
+  }
+}
+
+async function syncSquareQuietly() {
+  try {
+    return await syncSquareOrderLines();
+  } catch (error) {
+    console.error("Square order sync failed", error instanceof Error ? error.message : "unknown");
+    return { ok: false, connected: true, counts: [], error: "Couldn't sync Square orders." };
   }
 }
 

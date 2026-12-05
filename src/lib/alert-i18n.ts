@@ -109,7 +109,23 @@ const KNOWN: Entry[] = [
 ];
 
 export function localizeAlert(lang: Lang, alert: { type: string; title: string; body: string }): Text {
+  if (alert.type === "inventory_runout") {
+    const parsed = parseRunout(alert.body);
+    if (parsed) return parsed[lang];
+  }
   const entry = KNOWN.find((known) => known.type === alert.type && known.title === alert.title);
   if (!entry) return { title: alert.title, body: alert.body };
   return entry[lang];
+}
+
+function parseRunout(body: string): { es: Text; en: Text } | null {
+  try {
+    const value = JSON.parse(body) as { es?: Text; en?: Text };
+    if (value?.es?.title && value?.en?.title && value.es.body != null && value.en.body != null) {
+      return { es: value.es, en: value.en };
+    }
+  } catch {
+    return null;
+  }
+  return null;
 }
