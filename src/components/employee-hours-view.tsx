@@ -255,6 +255,7 @@ function LocationBlock({
         </dl>
         <p className="mt-3 text-xs text-muted">{squareSalesHint(block, t)}</p>
         <p className="text-xs text-muted">{t.baseNote}</p>
+        {block.laborCost !== block.grossPayEstimate ? <p className="mt-1 text-xs text-muted">{t.cashLaborNote}</p> : null}
         <p className="mt-1 text-xs font-medium">{t.approvalBoth}</p>
       </WhiteCard>
       <ul className="flex flex-col gap-3">
@@ -301,8 +302,11 @@ function EmployeeCard({
             {t.rateLine(formatHourCount(employee.hours), moneyExact(employee.hourlyRate))}
           </p>
         </div>
-        <p className="tabular shrink-0 text-base font-semibold">{money(employee.grossPayEstimate)}</p>
+        <p className="tabular shrink-0 text-base font-semibold">{money(employee.cashPaid ?? employee.grossPayEstimate)}</p>
       </div>
+      {employee.cashPaid != null ? (
+        <p className="mt-2 text-xs text-muted">{t.cashVsEstimate(moneyExact(employee.cashPaid), moneyExact(employee.grossPayEstimate))}</p>
+      ) : null}
       <p className="mt-2 text-xs text-muted">{t.ratesApplied(formatRates(employee.appliedHourlyRates))}</p>
 
       {showDays ? (

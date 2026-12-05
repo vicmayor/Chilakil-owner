@@ -136,6 +136,31 @@ test("labor percent uses only that location's Square sales inside the pay period
   assert.equal(view.periods[0].status, "pending");
 });
 
+test("labor percent uses cash paid instead of the estimate for that location only", () => {
+  const sales: SquareSalesDay[] = [
+    { locationId: "glendale", date: "2026-10-04", grossSales: 150 },
+    { locationId: "avondale", date: "2026-10-04", grossSales: 200 },
+  ];
+  const view = buildEmployeeHoursView(
+    [
+      hoursRow("glendale", "Ana", 3, "pending", 30, "emp_ana"),
+      hoursRow("avondale", "Ana", 2, "pending", 40, "emp_ana"),
+    ],
+    sales,
+    "all",
+    [{ locationId: "glendale", periodStart: "2026-10-04", employeeId: "emp_ana", amount: 12 }],
+  );
+  const glendale = view.periods[0].locations[0];
+  const avondale = view.periods[0].locations[1];
+  assert.equal(glendale.grossPayEstimate, 30);
+  assert.equal(glendale.laborCost, 12);
+  assert.equal(glendale.laborPct, 12 / 150);
+  assert.equal(glendale.employees[0].cashPaid, 12);
+  assert.equal(avondale.laborCost, 40);
+  assert.equal(avondale.laborPct, 40 / 200);
+  assert.equal(avondale.employees[0].cashPaid, null);
+});
+
 test("labor percent is empty when that location has no Square sales", () => {
   const view = buildEmployeeHoursView([hoursRow("glendale", "Ana", 8, "approved", 80)], [], "glendale");
   assert.equal(view.periods[0].locations[0].laborPct, null);

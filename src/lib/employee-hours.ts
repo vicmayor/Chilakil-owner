@@ -1,4 +1,5 @@
 import { Prisma } from "@prisma/client";
+import { netCashForEstimate, type CashPaySlice } from "@/lib/cash-wages";
 import { prisma } from "@/lib/db";
 import {
   isLocationId,
@@ -65,6 +66,8 @@ export type EmployeeHoursLine = {
   hours: number;
   hourlyRate: number;
   grossPayEstimate: number;
+  /** Cash actually paid for this person, location, and week. Null when the estimate still stands. */
+  cashPaid: number | null;
   appliedHourlyRates: number[];
   segments: EmployeeHoursSegment[];
   openShifts: EmployeeHoursOpenShift[];
@@ -76,6 +79,8 @@ export type LocationHoursBlock = {
   locationId: LocationId;
   hours: number;
   grossPayEstimate: number;
+  /** Figure used for labor %. Cash replaces the estimate for a person who was paid. */
+  laborCost: number;
   squareSales: number;
   salesDaysOnFile: number;
   periodDays: number;
@@ -106,13 +111,16 @@ export type EmployeeHoursView = {
  * Period status is computed from every location's rows, then the other store's
  * hours are hidden when a single location is selected.
  * Labor % uses that location's Square gross (daily sales) on the pay-period dates.
- * Hours and gross pay come from Team. Open shifts are not added in.
+ * Hours and the estimate come from Team. Labor % uses cash paid instead of the
+ * estimate when that person has a payment for this location and week.
  */
 export function buildEmployeeHoursView(
   rows: EmployeeHoursRow[],
   sales: SquareSalesDay[],
   scope: LocationScope,
+  cashPayments: CashPaySlice[] = [],
 ): EmployeeHoursView {
+  const paid = netCashForEstimate(cashPayments);
   const allowed = new Set(locationIdsForScope(scope));
   const groups = new Map<string, EmployeeHoursRow[]>();
   for (const row of rows) {
@@ -136,6 +144,12 @@ export function buildEmployeeHoursView(
         if (employees.length === 0) return [];
         const hours = round6(employees.reduce((sum, row) => sum + row.totalHours, 0));
         const grossPayEstimate = round2(employees.reduce((sum, row) => sum + row.grossPayEstimate, 0));
+        const laborCost = round2(
+          employees.reduce((sum, row) => {
+            const cash = paid.get(`${locationId}|${periodStart}|${row.employeeId}`);
+            return sum + (cash ?? row.grossPayEstimate);
+          }, 0),
+        );
         const salesByDate = new Map<string, number>();
         for (const day of sales) {
           if (day.locationId !== locationId) continue;
@@ -147,16 +161,18 @@ export function buildEmployeeHoursView(
           locationId,
           hours,
           grossPayEstimate,
+          laborCost,
           squareSales,
           salesDaysOnFile: salesByDate.size,
           periodDays: inclusiveIsoDays(periodStart, periodEnd),
-          laborPct: squareSales > 0 ? grossPayEstimate / squareSales : null,
+          laborPct: squareSales > 0 ? laborCost / squareSales : null,
           employees: employees.map((row) => ({
             employeeId: row.employeeId,
             employeeName: row.employeeName,
             hours: row.totalHours,
             hourlyRate: row.hourlyRate,
             grossPayEstimate: row.grossPayEstimate,
+            cashPaid: paid.get(`${locationId}|${periodStart}|${row.employeeId}`) ?? null,
             appliedHourlyRates: row.appliedHourlyRates,
             segments: row.segments,
             openShifts: row.openShifts,
@@ -240,6 +256,21 @@ export async function loadEmployeeHoursView(scope: LocationScope): Promise<Emplo
     (max, row) => (row.periodEnd > max ? row.periodEnd : max),
     rows[0].periodEnd,
   );
+  const cashRows = await prisma.cashWagePayment.findMany({
+    where: { locationId: { in: [...LOCATION_IDS] } },
+    include: { worker: { select: { teamEmployeeId: true } } },
+  });
+  const cashPayments: CashPaySlice[] = cashRows.flatMap((row) => {
+    if (!row.worker.teamEmployeeId || !isLocationId(row.locationId)) return [];
+    return [
+      {
+        locationId: row.locationId,
+        periodStart: row.periodStart,
+        employeeId: row.worker.teamEmployeeId,
+        amount: decimalToNumber(row.amount),
+      },
+    ];
+  });
   const sales = await prisma.dailySalesRecord.findMany({
     where: {
       locationId: { in: ids },
@@ -288,6 +319,7 @@ export async function loadEmployeeHoursView(scope: LocationScope): Promise<Emplo
       return [{ locationId: day.locationId, date: day.date, grossSales: day.grossSales }];
     }),
     scope,
+    cashPayments,
   );
   return {
     ...view,
