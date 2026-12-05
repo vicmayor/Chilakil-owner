@@ -1,7 +1,7 @@
 import test from "node:test";
 import assert from "node:assert/strict";
 import { readXlsx } from "./xlsx-lite";
-import { groupByTaxLine, payrollSummary, tptReport, vendorTotals, type TaxMapEntry } from "./tax-pack";
+import { accountsAfterPreset, groupByTaxLine, payrollSummary, presetLine, tptReport, vendorTotals, type TaxMapEntry } from "./tax-pack";
 import { workbookXlsx } from "./accounting-export";
 
 test("tax lines follow the account mapping and can be changed", () => {
@@ -28,6 +28,23 @@ test("tax lines follow the account mapping and can be changed", () => {
   assert.equal(moved.find((group) => group.taxLine === "Sch C · 27a Other expenses")?.amount, 1200);
   const combined = groupByTaxLine(entries, "all", { start: "2026-01-01", end: "2026-12-31" });
   assert.equal(combined.find((group) => group.taxLine === "Sch C · 20b Rent")?.amount, 10500);
+});
+
+test("the LLC starts on Schedule C and a preset change keeps edited lines", () => {
+  assert.equal(presetLine("schedule_c", "6100"), "Sch C · 20b Rent");
+  const accounts = [
+    { code: "6100", taxLine: presetLine("schedule_c", "6100"), custom: false },
+    { code: "6500", taxLine: "Ads on the trailer", custom: true },
+    { code: "5200", taxLine: presetLine("schedule_c", "5200"), custom: false },
+  ];
+  const asPartnership = accountsAfterPreset(accounts, "form_1065");
+  assert.equal(asPartnership.find((row) => row.code === "6100")?.taxLine, "1065 · 13 Rent");
+  assert.equal(asPartnership.find((row) => row.code === "6500")?.taxLine, "Ads on the trailer");
+  assert.equal(asPartnership.find((row) => row.code === "5200")?.taxLine, "1065 · 9 Salaries and wages");
+  const asScorp = accountsAfterPreset(asPartnership, "form_1120s");
+  assert.equal(asScorp.find((row) => row.code === "6100")?.taxLine, "1120-S · 11 Rents");
+  assert.equal(asScorp.find((row) => row.code === "6500")?.taxLine, "Ads on the trailer");
+  assert.equal(asScorp.find((row) => row.code === "6500")?.custom, true);
 });
 
 test("Arizona TPT the restaurant owes is Square only; marketplaces remit their own", () => {

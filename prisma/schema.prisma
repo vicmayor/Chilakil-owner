@@ -683,13 +683,22 @@ model Account {
   nameEn    String
   /// income | contra_income | cogs | expense | liability | memo
   kind      String
-  /// Editable tax-line label. Defaults to an IRS Schedule C line. Empty means not mapped yet.
-  taxLine   String        @default("")
-  system    Boolean       @default(true)
+  /// Editable tax-line label. Empty means not mapped yet.
+  taxLine       String  @default("")
+  /// False while the line still follows the selected form preset.
+  taxLineCustom Boolean @default(false)
+  system        Boolean @default(true)
   sortOrder Int           @default(0)
   createdAt DateTime      @default(now())
   updatedAt DateTime      @updatedAt
   entries   LedgerEntry[]
+}
+
+/// One row. The business is an LLC. schedule_c until the tax treatment is confirmed.
+model AccountingSettings {
+  id        String @id @default("default")
+  /// schedule_c | form_1065 | form_1120s
+  taxPreset String @default("schedule_c")
 }
 
 /// Append-only book. A wrong amount is fixed with another row, never an update or a delete.

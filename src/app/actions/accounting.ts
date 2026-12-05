@@ -2,8 +2,9 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
-import { addAccount, addManualEntry, renameAccount, setTaxLine } from "@/lib/accounting-store";
+import { addAccount, addManualEntry, renameAccount, setTaxLine, setTaxPreset } from "@/lib/accounting-store";
 import { isAccountKind } from "@/lib/accounting";
+import { parseTaxPreset } from "@/lib/tax-pack";
 import { isLocationId } from "@/lib/location";
 
 async function ownerId(): Promise<string | null> {
@@ -42,6 +43,13 @@ export async function renameAccountAction(formData: FormData): Promise<void> {
   const lang = formData.get("lang") === "en" ? "en" : "es";
   await renameAccount(String(formData.get("code") ?? ""), lang, String(formData.get("name") ?? ""));
   revalidatePath("/accounting");
+}
+
+export async function setTaxPresetAction(formData: FormData): Promise<void> {
+  const userId = await ownerId();
+  if (!userId) return;
+  await setTaxPreset(parseTaxPreset(String(formData.get("preset") ?? "")));
+  revalidatePath("/accounting/taxes");
 }
 
 export async function setTaxLineAction(formData: FormData): Promise<void> {

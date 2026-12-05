@@ -15,24 +15,44 @@ import {
   type PnlEntry,
   type PnlStatement,
 } from "@/lib/accounting";
-import { defaultTaxLine, groupByTaxLine, payrollSummary, tptReport, vendorTotals, type PayrollDay, type TaxMapEntry, type TptRow, type VendorPayment } from "@/lib/tax-pack";
+import {
+  accountsAfterPreset,
+  defaultTaxLine,
+  groupByTaxLine,
+  parseTaxPreset,
+  payrollSummary,
+  presetLine,
+  tptReport,
+  vendorTotals,
+  type PayrollDay,
+  type TaxMapEntry,
+  type TaxPreset,
+  type TptRow,
+  type VendorPayment,
+} from "@/lib/tax-pack";
 
 function money(value: { toNumber(): number } | number | null | undefined): number {
   if (value == null) return 0;
   return typeof value === "number" ? value : value.toNumber();
 }
 
+export async function getTaxPreset(): Promise<TaxPreset> {
+  const row = await prisma.accountingSettings.findUnique({ where: { id: "default" } });
+  return parseTaxPreset(row?.taxPreset);
+}
+
 export async function ensureChart(): Promise<void> {
+  const preset = await getTaxPreset();
   for (const account of DEFAULT_ACCOUNTS) {
     await prisma.account.upsert({
       where: { code: account.code },
       update: {},
-      create: { ...account, taxLine: defaultTaxLine(account.code) },
+      create: { ...account, taxLine: presetLine(preset, account.code) || defaultTaxLine(account.code), taxLineCustom: false },
     });
   }
-  const blanks = await prisma.account.findMany({ where: { taxLine: "" } });
+  const blanks = await prisma.account.findMany({ where: { taxLine: "", taxLineCustom: false } });
   for (const account of blanks) {
-    const taxLine = defaultTaxLine(account.code);
+    const taxLine = presetLine(preset, account.code) || defaultTaxLine(account.code);
     if (!taxLine) continue;
     await prisma.account.update({ where: { id: account.id }, data: { taxLine } });
   }
@@ -249,13 +269,33 @@ export async function setTaxLine(code: string, taxLine: string): Promise<boolean
   if (!trimmed || trimmed.length > 120) return false;
   const account = await prisma.account.findUnique({ where: { code } });
   if (!account) return false;
-  await prisma.account.update({ where: { code }, data: { taxLine: trimmed } });
+  const preset = await getTaxPreset();
+  const followsPreset = trimmed === presetLine(preset, code);
+  await prisma.account.update({ where: { code }, data: { taxLine: trimmed, taxLineCustom: !followsPreset } });
   return true;
+}
+
+export async function setTaxPreset(preset: TaxPreset): Promise<void> {
+  const accounts = await prisma.account.findMany();
+  const next = accountsAfterPreset(
+    accounts.map((account) => ({ code: account.code, taxLine: account.taxLine, custom: account.taxLineCustom })),
+    preset,
+  );
+  for (const account of next) {
+    const current = accounts.find((row) => row.code === account.code);
+    if (!current || current.taxLine === account.taxLine) continue;
+    await prisma.account.update({ where: { code: account.code }, data: { taxLine: account.taxLine, taxLineCustom: false } });
+  }
+  await prisma.accountingSettings.upsert({
+    where: { id: "default" },
+    update: { taxPreset: preset },
+    create: { id: "default", taxPreset: preset },
+  });
 }
 
 export async function loadTaxInputs(year: number) {
   const range = yearRange(year);
-  const [accounts, entries, days] = await Promise.all([
+  const [accounts, entries, days, settings] = await Promise.all([
     prisma.account.findMany({ orderBy: { sortOrder: "asc" } }),
     prisma.ledgerEntry.findMany({
       where: { date: { gte: range.start, lte: range.end } },
@@ -265,8 +305,9 @@ export async function loadTaxInputs(year: number) {
       where: { date: { gte: range.start, lte: range.end } },
       include: { period: { select: { locationId: true, employeeId: true, employeeName: true } } },
     }),
+    prisma.accountingSettings.findUnique({ where: { id: "default" } }),
   ]);
-  return { range, accounts, entries, days };
+  return { range, accounts, entries, days, preset: parseTaxPreset(settings?.taxPreset) };
 }
 
 export function taxViews(

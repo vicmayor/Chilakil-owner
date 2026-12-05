@@ -7,8 +7,15 @@ import { cents, fromCents, inRange, yearRange, type AccountKind, type DateRange 
  * Dates are America/Phoenix civil dates. Locations combine only when scope is all.
  */
 
-/** Default IRS Schedule C lines. The owner can replace any of them. */
-export const DEFAULT_TAX_LINES: Record<string, string> = {
+/**
+ * Chilakil is an LLC. How it is taxed is not confirmed, so the starting map is
+ * Schedule C (single-member LLC). The owner can switch the preset to Form 1065
+ * or Form 1120-S, and can still edit any line.
+ */
+export const TAX_PRESETS = ["schedule_c", "form_1065", "form_1120s"] as const;
+export type TaxPreset = (typeof TAX_PRESETS)[number];
+
+const SCHEDULE_C: Record<string, string> = {
   "4100": "Sch C · 1 Gross receipts",
   "4110": "Sch C · 1 Gross receipts",
   "4120": "Sch C · 1 Gross receipts",
@@ -28,8 +35,76 @@ export const DEFAULT_TAX_LINES: Record<string, string> = {
   "1300": "Not on Schedule C · cash memo",
 };
 
+const FORM_1065: Record<string, string> = {
+  "4100": "1065 · 1a Gross receipts",
+  "4110": "1065 · 1a Gross receipts",
+  "4120": "1065 · 1a Gross receipts",
+  "4190": "1065 · 1b Returns and allowances",
+  "4191": "1065 · 1b Returns and allowances",
+  "5100": "1065 · 2 Cost of goods sold",
+  "5200": "1065 · 9 Salaries and wages",
+  "6100": "1065 · 13 Rent",
+  "6200": "1065 · 20 Other deductions · utilities",
+  "6300": "1065 · 20 Other deductions · commissions and fees",
+  "6310": "1065 · 20 Other deductions · commissions and fees",
+  "6400": "1065 · 20 Other deductions · supplies",
+  "6500": "1065 · 20 Other deductions · advertising",
+  "6900": "1065 · 20 Other deductions",
+  "2100": "Not on Form 1065 · tips payable",
+  "2200": "Not on Form 1065 · sales tax collected",
+  "1300": "Not on Form 1065 · cash memo",
+};
+
+const FORM_1120S: Record<string, string> = {
+  "4100": "1120-S · 1a Gross receipts",
+  "4110": "1120-S · 1a Gross receipts",
+  "4120": "1120-S · 1a Gross receipts",
+  "4190": "1120-S · 1b Returns and allowances",
+  "4191": "1120-S · 1b Returns and allowances",
+  "5100": "1120-S · 2 Cost of goods sold",
+  "5200": "1120-S · 8 Salaries and wages",
+  "6100": "1120-S · 11 Rents",
+  "6200": "1120-S · 19 Other deductions · utilities",
+  "6300": "1120-S · 19 Other deductions · commissions and fees",
+  "6310": "1120-S · 19 Other deductions · commissions and fees",
+  "6400": "1120-S · 19 Other deductions · supplies",
+  "6500": "1120-S · 19 Other deductions · advertising",
+  "6900": "1120-S · 19 Other deductions",
+  "2100": "Not on Form 1120-S · tips payable",
+  "2200": "Not on Form 1120-S · sales tax collected",
+  "1300": "Not on Form 1120-S · cash memo",
+};
+
+export const TAX_LINE_PRESETS: Record<TaxPreset, Record<string, string>> = {
+  schedule_c: SCHEDULE_C,
+  form_1065: FORM_1065,
+  form_1120s: FORM_1120S,
+};
+
+/** Schedule C, the single-member LLC default. */
+export const DEFAULT_TAX_LINES = SCHEDULE_C;
+
+export function parseTaxPreset(value: string | null | undefined): TaxPreset {
+  return value === "form_1065" || value === "form_1120s" ? value : "schedule_c";
+}
+
+export function presetLine(preset: TaxPreset, code: string): string {
+  return TAX_LINE_PRESETS[preset][code] ?? "";
+}
+
 export function defaultTaxLine(code: string): string {
-  return DEFAULT_TAX_LINES[code] ?? "";
+  return presetLine("schedule_c", code);
+}
+
+export type MappedAccount = { code: string; taxLine: string; custom: boolean };
+
+/** Preset changes rewrite only lines the owner has not edited. */
+export function accountsAfterPreset(accounts: MappedAccount[], preset: TaxPreset): MappedAccount[] {
+  return accounts.map((account) => {
+    if (account.custom) return account;
+    const next = presetLine(preset, account.code);
+    return next ? { ...account, taxLine: next, custom: false } : account;
+  });
 }
 
 export type TaxMapEntry = {

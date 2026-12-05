@@ -7,7 +7,7 @@ import { dict, scopeName } from "@/lib/i18n";
 import { phoenixToday } from "@/lib/dates";
 import { moneyExact } from "@/lib/format";
 import { LOCATIONS } from "@/lib/location";
-import { setTaxLineAction } from "@/app/actions/accounting";
+import { setTaxLineAction, setTaxPresetAction } from "@/app/actions/accounting";
 import { loadTaxInputs, syncLedger, taxViews } from "@/lib/accounting-store";
 import { PageHeader } from "@/components/design/page-header";
 import { Body, EmptyCard, Footnote, SectionTitle, WhiteCard } from "@/components/design/c2";
@@ -88,7 +88,26 @@ export default async function TaxesPage({ searchParams }: { searchParams: Promis
         </WhiteCard>
 
         <SectionTitle>{t.taxLines}</SectionTitle>
-        <p className="px-1 text-xs text-muted">{t.taxLineHint}</p>
+        <p className="px-1 text-xs leading-5 text-muted">{t.taxLineHint}</p>
+        <form action={setTaxPresetAction} className="grid grid-cols-3 gap-2">
+          {([
+            ["schedule_c", t.presetScheduleC, t.presetScheduleCNote],
+            ["form_1065", t.preset1065, t.preset1065Note],
+            ["form_1120s", t.preset1120s, t.preset1120sNote],
+          ] as const).map(([id, label, note]) => (
+            <button
+              key={id}
+              type="submit"
+              name="preset"
+              value={id}
+              aria-pressed={loaded.preset === id}
+              className={`rounded-[22px] px-2 py-3 text-center ${loaded.preset === id ? "bg-chile text-ink" : "bg-card text-ink"}`}
+            >
+              <span className="block text-sm font-semibold">{label}</span>
+              <span className="mt-0.5 block text-[11px] leading-4">{note}</span>
+            </button>
+          ))}
+        </form>
         <ul className="rounded-[22px] bg-card px-4 py-1">
           {pack.groups.map((group) => (
             <li key={group.taxLine} className="flex items-baseline justify-between gap-3 border-b border-[#f0f0f0] py-3 last:border-b-0">
