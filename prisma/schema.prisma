@@ -72,6 +72,7 @@ model Location {
   messages           CustomerMessage[]
   reviews            Review[]
   campaigns          MarketingCampaign[]
+  adCampaigns        AdCampaign[]
   employees             Employee[]
   shifts                Shift[]
   employeeHoursPeriods  EmployeeHoursPeriod[]
@@ -879,7 +880,7 @@ model LedgerEntry {
   date           String
   /// Signed cents-safe dollars. Positive follows the account's normal balance.
   amount         Decimal  @db.Decimal(12, 2)
-  /// square | doordash | ubereats | labor | cash | manual | equity | adjustment
+  /// square | doordash | ubereats | labor | cash | manual | equity | adjustment | ads
   source         String
   /// business | owner. Owner means personal funds, posted with an equity contribution.
   paidFrom       String   @default("business")
@@ -899,4 +900,52 @@ model LedgerEntry {
   @@index([sourceKey])
   @@index([accountId])
   @@index([createdById])
+}
+
+/// One ad campaign from Meta, Google Ads or TikTok. Read-only copy: Owner never
+/// creates, pauses or edits a campaign on the platform.
+/// locationId comes from the campaign's location tag. Null means "Sin local":
+/// it counts only in Todos and never posts to a location's books.
+model AdCampaign {
+  id         String    @id @default(cuid())
+  /// meta | google | tiktok
+  platform   String
+  /// The platform's own campaign id.
+  externalId String
+  name       String
+  /// active | paused
+  status     String
+  /// messages | calls | directions | purchases
+  objective  String
+  locationId String?
+  location   Location? @relation(fields: [locationId], references: [id], onDelete: SetNull)
+  /// True for example data (Google and TikTok until they connect). Never posted to Contabilidad.
+  isExample  Boolean   @default(false)
+  createdAt  DateTime  @default(now())
+  updatedAt  DateTime  @updatedAt
+  stats      AdDailyStat[]
+
+  @@unique([platform, externalId])
+  @@index([locationId])
+}
+
+/// One campaign, one America/Phoenix day. Reach is per campaign and per day as the platform reports it.
+model AdDailyStat {
+  id          String     @id @default(cuid())
+  campaignId  String
+  campaign    AdCampaign @relation(fields: [campaignId], references: [id], onDelete: Cascade)
+  /// YYYY-MM-DD
+  date        String
+  spend       Decimal    @db.Decimal(12, 2)
+  impressions Int        @default(0)
+  reach       Int        @default(0)
+  clicks      Int        @default(0)
+  messages    Int        @default(0)
+  calls       Int        @default(0)
+  directions  Int        @default(0)
+  purchases   Int        @default(0)
+  syncedAt    DateTime   @default(now())
+
+  @@unique([campaignId, date])
+  @@index([date])
 }

@@ -1,3 +1,4 @@
+import Link from "next/link";
 import { logoutAction } from "@/app/actions/auth";
 import { FaceIdOffer } from "@/components/face-id-offer";
 import { PageHeader } from "@/components/design/page-header";
@@ -21,7 +22,9 @@ const CONNECTED_APPS: { name: string; connected: boolean }[] = [
   { name: "Uber Eats", connected: true },
   { name: "Chilakil Team", connected: true },
   { name: "Grubhub", connected: false },
-  { name: "Meta", connected: false },
+  { name: "Meta Ads", connected: false },
+  { name: "Google Ads", connected: false },
+  { name: "TikTok Ads", connected: false },
 ];
 
 export function MoreScreen({
@@ -95,12 +98,22 @@ export function MoreScreen({
           </section>
         ))}
 
-        <SectionTitle>{t.connected}</SectionTitle>
+        <SectionTitle
+          action={
+            <Link href="/more/apps" className="inline-flex min-h-0 items-center text-sm text-muted">
+              {dict(lang).marketing.apps.seeAll}
+            </Link>
+          }
+        >
+          {t.connected}
+        </SectionTitle>
         <ListCard>
           {CONNECTED_APPS.map((app, index) => (
             <ListRow
               key={app.name}
               index={index}
+              href="/more/apps"
+              chevron
               minHeight={52}
               title={app.name}
               trailing={

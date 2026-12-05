@@ -45,6 +45,7 @@ import {
   type EstimatedLaborDay,
   type PayMethod,
 } from "@/lib/cash-wages";
+import { adBookFacts } from "@/lib/ads-store";
 
 function money(value: { toNumber(): number } | number | null | undefined): number {
   if (value == null) return 0;
@@ -191,6 +192,8 @@ export async function syncLedger(userId: string): Promise<number> {
     };
   }
   desired.push(...funded);
+  // Ad spend from Marketing → 6500 of its location. Months entered by hand are skipped.
+  desired.push(...(await adBookFacts()).lines);
 
   const posted = existing.map((row) => ({ sourceKey: row.sourceKey, amount: money(row._sum.amount) }));
   const plan = planPostings(posted, desired);
