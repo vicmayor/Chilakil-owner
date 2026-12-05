@@ -8,7 +8,7 @@ import { locationIdsForScope } from "@/lib/location";
  * Nothing in this file deletes a row.
  */
 
-export const ACCOUNT_KINDS = ["income", "contra_income", "cogs", "expense", "liability", "equity", "memo"] as const;
+export const ACCOUNT_KINDS = ["income", "contra_income", "cogs", "expense", "liability", "equity", "asset", "memo"] as const;
 export type AccountKind = (typeof ACCOUNT_KINDS)[number];
 
 export type AccountDef = {
@@ -38,7 +38,11 @@ export const DEFAULT_ACCOUNTS: AccountDef[] = [
   { code: "6900", nameEs: "Otros gastos", nameEn: "Other expenses", kind: "expense", sortOrder: 160 },
   { code: "1300", nameEs: "Pagos de apps", nameEn: "App payouts", kind: "memo", sortOrder: 170 },
   { code: "3100", nameEs: "Aportaciones del dueño", nameEn: "Owner contributions", kind: "equity", sortOrder: 180 },
+  { code: "1010", nameEs: "Square Checking", nameEn: "Square Checking", kind: "asset", sortOrder: 5 },
 ];
+
+/** Deposits Square sends to Square Checking. Not sales. */
+export const CHECKING_ACCOUNT = "1010";
 
 /** Capital the owner put in. Not income, and not a bank withdrawal. */
 export const EQUITY_ACCOUNT = "3100";
@@ -420,6 +424,7 @@ export type PnlStatement = {
   memos: PnlAccount[];
   equity: PnlAccount[];
   equityTotal: number;
+  assets: PnlAccount[];
   byLocation: PnlLocation[];
 };
 
@@ -455,6 +460,7 @@ export function buildPnl(entries: PnlEntry[], scope: LocationScope, range: DateR
     expense: new Map(),
     liability: new Map(),
     equity: new Map(),
+    asset: new Map(),
     memo: new Map(),
   };
   for (const entry of scoped) addAccount(groups[entry.kind], entry);
@@ -502,6 +508,7 @@ export function buildPnl(entries: PnlEntry[], scope: LocationScope, range: DateR
     memos: [...groups.memo.values()].sort((a, b) => a.code.localeCompare(b.code)),
     equity: [...groups.equity.values()].sort((a, b) => a.code.localeCompare(b.code)),
     equityTotal: sum([...groups.equity.values()]),
+    assets: [...groups.asset.values()].sort((a, b) => a.code.localeCompare(b.code)),
     byLocation,
   };
 }

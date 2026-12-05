@@ -22,6 +22,11 @@ model User {
   passkeys      Passkey[]
   ledgerEntries LedgerEntry[]
   cashWagePayments CashWagePayment[]
+  squarePayouts SquarePayout[]
+  bankImports BankImport[]
+  bankTransactions BankTransaction[]
+  bankRules BankRule[]
+  bankBalances BankBalanceSnapshot[]
 }
 
 /// A discoverable passkey (Face ID on iPhone). Credential material only — never a password.
@@ -81,6 +86,10 @@ model Location {
   foodCostProfile       FoodCostProfile?
   ledgerEntries         LedgerEntry[]
   cashWagePayments      CashWagePayment[]
+  squarePayouts         SquarePayout[]
+  bankImports           BankImport[]
+  bankTransactions      BankTransaction[]
+  bankBalances          BankBalanceSnapshot[]
 }
 
 model Order {
@@ -750,6 +759,113 @@ model CashWagePayment {
   @@index([workerId, periodStart])
   @@index([date])
   @@index([createdById])
+}
+
+/// Mirror of a Square Payouts API row. Re-sync updates this cache.
+/// The ledger posts an adjustment when the deposited amount changes. Rows here are not deleted.
+model SquarePayout {
+  id             String   @id @default(cuid())
+  squarePayoutId String   @unique
+  locationId     String
+  location       Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  status         String
+  /// Square arrival_date, YYYY-MM-DD. The day the deposit hits the bank.
+  arrivalDate    String
+  amount         Decimal  @db.Decimal(12, 2)
+  destinationType String  @default("")
+  payoutType     String   @default("")
+  endToEndId     String   @default("")
+  syncedAt       DateTime @default(now())
+  createdById    String?
+  createdBy      User?    @relation(fields: [createdById], references: [id], onDelete: SetNull)
+
+  @@index([locationId, arrivalDate])
+}
+
+/// One CSV upload of Square Checking activity. The file is not stored; the rows are.
+model BankImport {
+  id          String   @id @default(cuid())
+  locationId  String
+  location    Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  /// Statement month the owner chose, YYYY-MM.
+  month       String
+  filename    String   @default("")
+  added       Int      @default(0)
+  skipped     Int      @default(0)
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+  transactions BankTransaction[]
+
+  @@index([locationId, month])
+}
+
+/// A checking-register line. Pending rows can be reviewed. A confirmed line posts to the ledger once.
+/// Nothing here is deleted. A later correction is another ledger row.
+model BankTransaction {
+  id                   String   @id @default(cuid())
+  importId             String
+  import               BankImport @relation(fields: [importId], references: [id], onDelete: Restrict)
+  locationId           String
+  location             Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  /// Stable within a location: date, cents, normalized text, and which copy that was.
+  fingerprint          String
+  date                 String
+  description          String
+  amount               Decimal  @db.Decimal(12, 2)
+  suggestedAccountCode String   @default("")
+  accountCode          String   @default("")
+  /// pending | confirmed | matched
+  status               String   @default("pending")
+  matchedPayoutId      String   @default("")
+  matchedLedgerKey     String   @default("")
+  note                 String   @default("")
+  createdById          String
+  createdBy            User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt            DateTime @default(now())
+
+  @@unique([locationId, fingerprint])
+  @@index([locationId, date])
+  @@index([status])
+}
+
+/// Remembered vendor keyword. Newest active rule wins. Turning one off does not delete it.
+model BankRule {
+  id          String   @id @default(cuid())
+  keyword     String
+  accountCode String
+  locationId  String   @default("")
+  active      Boolean  @default(true)
+  createdById String
+  createdBy   User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt   DateTime @default(now())
+
+  @@index([active])
+}
+
+/// Column names from the Square Checking CSV. One row. The owner can change them.
+model BankColumnMap {
+  id          String   @id @default("default")
+  date        String   @default("Date")
+  description String   @default("Description")
+  amount      String   @default("Amount")
+  debit       String   @default("")
+  credit      String   @default("")
+}
+
+/// Statement balances the owner types. A correction is a newer row. Older rows stay.
+model BankBalanceSnapshot {
+  id              String   @id @default(cuid())
+  locationId      String
+  location        Location @relation(fields: [locationId], references: [id], onDelete: Restrict)
+  month           String
+  startingBalance Decimal  @db.Decimal(12, 2)
+  endingBalance   Decimal? @db.Decimal(12, 2)
+  createdById     String
+  createdBy       User     @relation(fields: [createdById], references: [id], onDelete: Restrict)
+  createdAt       DateTime @default(now())
+
+  @@index([locationId, month, createdAt])
 }
 
 /// Append-only book. A wrong amount is fixed with another row, never an update or a delete.

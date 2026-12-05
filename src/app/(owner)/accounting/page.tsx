@@ -92,6 +92,13 @@ export default async function AccountingPage({
           <a href={`/api/accounting/pnl?format=pdf&view=${anchor.view}&at=${anchorParam(anchor)}`} className="c2-tap inline-flex flex-1 items-center justify-center rounded-full bg-ink text-sm font-semibold text-chile">{t.exportPdf}</a>
           <a href={`/api/accounting/pnl?format=xlsx&view=${anchor.view}&at=${anchorParam(anchor)}`} className="c2-tap inline-flex flex-1 items-center justify-center rounded-full border border-line bg-card text-sm font-semibold">{t.exportXlsx}</a>
         </div>
+        <Link href="/accounting/bank" className="c2-tap flex items-center justify-between rounded-[22px] bg-card px-4 py-4">
+          <span>
+            <span className="block text-[15px] font-semibold">{t.bankTitle}</span>
+            <span className="text-[13px] text-muted">{t.bankGap}</span>
+          </span>
+          <span aria-hidden>›</span>
+        </Link>
         <Link href="/accounting/payroll" className="c2-tap flex items-center justify-between rounded-[22px] bg-card px-4 py-4">
           <span>
             <span className="block text-[15px] font-semibold">{t.cashTitle}</span>
