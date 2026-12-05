@@ -683,6 +683,8 @@ model Account {
   nameEn    String
   /// income | contra_income | cogs | expense | liability | memo
   kind      String
+  /// Editable tax-line label. Defaults to an IRS Schedule C line. Empty means not mapped yet.
+  taxLine   String        @default("")
   system    Boolean       @default(true)
   sortOrder Int           @default(0)
   createdAt DateTime      @default(now())

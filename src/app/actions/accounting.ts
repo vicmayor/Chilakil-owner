@@ -2,7 +2,7 @@
 
 import { revalidatePath } from "next/cache";
 import { requireSession } from "@/lib/auth";
-import { addAccount, addManualEntry, renameAccount } from "@/lib/accounting-store";
+import { addAccount, addManualEntry, renameAccount, setTaxLine } from "@/lib/accounting-store";
 import { isAccountKind } from "@/lib/accounting";
 import { isLocationId } from "@/lib/location";
 
@@ -42,6 +42,13 @@ export async function renameAccountAction(formData: FormData): Promise<void> {
   const lang = formData.get("lang") === "en" ? "en" : "es";
   await renameAccount(String(formData.get("code") ?? ""), lang, String(formData.get("name") ?? ""));
   revalidatePath("/accounting");
+}
+
+export async function setTaxLineAction(formData: FormData): Promise<void> {
+  const userId = await ownerId();
+  if (!userId) return;
+  await setTaxLine(String(formData.get("code") ?? ""), String(formData.get("taxLine") ?? ""));
+  revalidatePath("/accounting/taxes");
 }
 
 export async function addAccountAction(formData: FormData): Promise<void> {

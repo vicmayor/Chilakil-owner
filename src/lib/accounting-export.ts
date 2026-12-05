@@ -71,12 +71,20 @@ function xmlEscape(value: string): string {
 }
 
 function colName(index: number): string {
-  return index === 0 ? "A" : "B";
+  let n = index + 1;
+  let name = "";
+  while (n > 0) {
+    const rem = (n - 1) % 26;
+    name = String.fromCharCode(65 + rem) + name;
+    n = Math.floor((n - 1) / 26);
+  }
+  return name;
 }
 
-export function pnlToXlsx(report: ExportStatement): Buffer {
-  const sheetRows = rows(report);
-  const body = sheetRows
+export type WorkbookSheet = { name: string; rows: string[][] };
+
+function sheetXml(rows: string[][]): string {
+  const body = rows
     .map((row, rowIndex) => {
       const cells = row
         .map((value, column) => {
@@ -87,21 +95,44 @@ export function pnlToXlsx(report: ExportStatement): Buffer {
       return `<row r="${rowIndex + 1}">${cells}</row>`;
     })
     .join("");
-  const sheet = `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
+  return `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <worksheet xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main"><sheetData>${body}</sheetData></worksheet>`;
+}
+
+export function workbookXlsx(sheets: WorkbookSheet[]): Buffer {
+  const safe = sheets.slice(0, 20).map((sheet, index) => ({
+    file: `sheet${index + 1}.xml`,
+    name: sheet.name.replace(/[\\/?*[\]:]/g, " ").slice(0, 31) || `Sheet${index + 1}`,
+    xml: sheetXml(sheet.rows),
+  }));
+  const overrides = safe
+    .map((sheet) => `<Override PartName="/xl/worksheets/${sheet.file}" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/>`)
+    .join("");
+  const sheetTags = safe
+    .map((sheet, index) => `<sheet name="${xmlEscape(sheet.name)}" sheetId="${index + 1}" r:id="rId${index + 1}"/>`)
+    .join("");
+  const rels = safe
+    .map((sheet, index) => `<Relationship Id="rId${index + 1}" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/${sheet.file}"/>`)
+    .join("");
   const files = new Map<string, string>([
     ["[Content_Types].xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/><Override PartName="/xl/worksheets/sheet1.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.worksheet+xml"/></Types>`],
+<Types xmlns="http://schemas.openxmlformats.org/package/2006/content-types"><Default Extension="rels" ContentType="application/vnd.openxmlformats-package.relationships+xml"/><Default Extension="xml" ContentType="application/xml"/><Override PartName="/xl/workbook.xml" ContentType="application/vnd.openxmlformats-officedocument.spreadsheetml.sheet.main+xml"/>${overrides}</Types>`],
     ["_rels/.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
 <Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/officeDocument" Target="xl/workbook.xml"/></Relationships>`],
     ["xl/workbook.xml", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets><sheet name="P&amp;L" sheetId="1" r:id="rId1"/></sheets></workbook>`],
+<workbook xmlns="http://schemas.openxmlformats.org/spreadsheetml/2006/main" xmlns:r="http://schemas.openxmlformats.org/officeDocument/2006/relationships"><sheets>${sheetTags}</sheets></workbook>`],
     ["xl/_rels/workbook.xml.rels", `<?xml version="1.0" encoding="UTF-8" standalone="yes"?>
-<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships"><Relationship Id="rId1" Type="http://schemas.openxmlformats.org/officeDocument/2006/relationships/worksheet" Target="worksheets/sheet1.xml"/></Relationships>`],
-    ["xl/worksheets/sheet1.xml", sheet],
-    ["worksheets/sheet1.xml", sheet],
+<Relationships xmlns="http://schemas.openxmlformats.org/package/2006/relationships">${rels}</Relationships>`],
   ]);
+  for (const sheet of safe) {
+    files.set(`xl/worksheets/${sheet.file}`, sheet.xml);
+    files.set(`worksheets/${sheet.file}`, sheet.xml);
+  }
   return zipStored(files);
+}
+
+export function pnlToXlsx(report: ExportStatement): Buffer {
+  return workbookXlsx([{ name: "P&L", rows: rows(report) }]);
 }
 
 const WIN_ANSI: Record<string, number> = {
@@ -147,12 +178,44 @@ export function pnlToPdf(report: ExportStatement): Buffer {
   return Buffer.from(body, "latin1");
 }
 
-function zipStored(files: Map<string, string>): Buffer {
+export function linesToPdf(lines: string[]): Buffer {
+  const commands = ["BT", "/F1 10 Tf", "48 760 Td", "13 TL"];
+  lines.slice(0, 52).forEach((line, index) => {
+    if (index === 0) commands.push(`(${pdfText(line)}) Tj`);
+    else commands.push(`T* (${pdfText(line)}) Tj`);
+  });
+  commands.push("ET");
+  const stream = commands.join("\n");
+  const objects = [
+    "<< /Type /Catalog /Pages 2 0 R >>",
+    "<< /Type /Pages /Count 1 /Kids [3 0 R] >>",
+    "<< /Type /Page /Parent 2 0 R /MediaBox [0 0 612 792] /Contents 4 0 R /Resources << /Font << /F1 5 0 R >> >> >>",
+    `<< /Length ${Buffer.byteLength(stream, "latin1")} >>\nstream\n${stream}\nendstream`,
+    "<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica /Encoding /WinAnsiEncoding >>",
+  ];
+  let body = "%PDF-1.4\n";
+  const offsets: number[] = [0];
+  objects.forEach((object, index) => {
+    offsets.push(Buffer.byteLength(body, "latin1"));
+    body += `${index + 1} 0 obj\n${object}\nendobj\n`;
+  });
+  const xref = Buffer.byteLength(body, "latin1");
+  body += `xref\n0 ${objects.length + 1}\n0000000000 65535 f \n`;
+  for (const offset of offsets.slice(1)) body += `${String(offset).padStart(10, "0")} 00000 n \n`;
+  body += `trailer << /Size ${objects.length + 1} /Root 1 0 R >>\nstartxref\n${xref}\n%%EOF`;
+  return Buffer.from(body, "latin1");
+}
+
+export function zipBuffers(files: { name: string; data: Buffer }[]): Buffer {
+  return zipStored(new Map(files.map((file) => [file.name, file.data])));
+}
+
+function zipStored(files: Map<string, Buffer | string>): Buffer {
   const locals: Buffer[] = [];
   const centrals: Buffer[] = [];
   let offset = 0;
-  for (const [name, text] of files) {
-    const data = Buffer.from(text, "utf8");
+  for (const [name, raw] of files) {
+    const data = typeof raw === "string" ? Buffer.from(raw, "utf8") : raw;
     const compressed = deflateRawSync(data);
     const nameBuf = Buffer.from(name, "utf8");
     const crc = crc32(data);

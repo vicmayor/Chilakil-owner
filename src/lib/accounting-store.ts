@@ -1,6 +1,5 @@
 import { prisma } from "@/lib/db";
-import type { LocationId } from "@/lib/location";
-import { isLocationId } from "@/lib/location";
+import { isLocationId, locationIdsForScope, type LocationId, type LocationScope } from "@/lib/location";
 import {
   DEFAULT_ACCOUNTS,
   buildPnl,
@@ -9,13 +8,14 @@ import {
   planPostings,
   squareFacts,
   uberFacts,
+  yearRange,
   type AccountKind,
   type BookLine,
   type DateRange,
   type PnlEntry,
   type PnlStatement,
 } from "@/lib/accounting";
-import type { LocationScope } from "@/lib/location";
+import { defaultTaxLine, groupByTaxLine, payrollSummary, tptReport, vendorTotals, type PayrollDay, type TaxMapEntry, type TptRow, type VendorPayment } from "@/lib/tax-pack";
 
 function money(value: { toNumber(): number } | number | null | undefined): number {
   if (value == null) return 0;
@@ -27,8 +27,14 @@ export async function ensureChart(): Promise<void> {
     await prisma.account.upsert({
       where: { code: account.code },
       update: {},
-      create: account,
+      create: { ...account, taxLine: defaultTaxLine(account.code) },
     });
+  }
+  const blanks = await prisma.account.findMany({ where: { taxLine: "" } });
+  for (const account of blanks) {
+    const taxLine = defaultTaxLine(account.code);
+    if (!taxLine) continue;
+    await prisma.account.update({ where: { id: account.id }, data: { taxLine } });
   }
 }
 
@@ -236,6 +242,110 @@ export async function addAccount(input: {
     },
   });
   return true;
+}
+
+export async function setTaxLine(code: string, taxLine: string): Promise<boolean> {
+  const trimmed = taxLine.trim();
+  if (!trimmed || trimmed.length > 120) return false;
+  const account = await prisma.account.findUnique({ where: { code } });
+  if (!account) return false;
+  await prisma.account.update({ where: { code }, data: { taxLine: trimmed } });
+  return true;
+}
+
+export async function loadTaxInputs(year: number) {
+  const range = yearRange(year);
+  const [accounts, entries, days] = await Promise.all([
+    prisma.account.findMany({ orderBy: { sortOrder: "asc" } }),
+    prisma.ledgerEntry.findMany({
+      where: { date: { gte: range.start, lte: range.end } },
+      include: { account: true },
+    }),
+    prisma.employeeHoursDay.findMany({
+      where: { date: { gte: range.start, lte: range.end } },
+      include: { period: { select: { locationId: true, employeeId: true, employeeName: true } } },
+    }),
+  ]);
+  return { range, accounts, entries, days };
+}
+
+export function taxViews(
+  scope: LocationScope,
+  year: number,
+  lang: "es" | "en",
+  loaded: Awaited<ReturnType<typeof loadTaxInputs>>,
+) {
+  const entries: TaxMapEntry[] = loaded.entries.map((row) => ({
+    locationId: row.locationId,
+    date: row.date,
+    accountCode: row.account.code,
+    taxLine: row.account.taxLine,
+    kind: row.account.kind as AccountKind,
+    amount: money(row.amount),
+  }));
+  const tptRows: TptRow[] = loaded.entries.flatMap((row) => {
+    if (row.account.code !== "2200" || !isLocationId(row.locationId)) return [];
+    if (row.source !== "square" && row.source !== "ubereats") return [];
+    return [{ locationId: row.locationId, date: row.date, source: row.source, amount: money(row.amount) }];
+  });
+  const payrollDays: PayrollDay[] = loaded.days.flatMap((day) => {
+    if (!isLocationId(day.period.locationId)) return [];
+    return [
+      {
+        locationId: day.period.locationId,
+        employeeId: day.period.employeeId,
+        employeeName: day.period.employeeName,
+        date: day.date,
+        hours: money(day.hours),
+        hourlyRate: money(day.hourlyRate),
+      },
+    ];
+  });
+  const payments: VendorPayment[] = loaded.entries.map((row) => ({
+    locationId: row.locationId,
+    date: row.date,
+    vendor: row.vendor ?? "",
+    amount: money(row.amount),
+    kind: row.account.kind as AccountKind,
+  }));
+  const pnlEntries: PnlEntry[] = loaded.entries.map((row) => ({
+    locationId: row.locationId,
+    date: row.date,
+    accountCode: row.account.code,
+    kind: row.account.kind as AccountKind,
+    name: lang === "en" ? row.account.nameEn : row.account.nameEs,
+    amount: money(row.amount),
+  }));
+  return {
+    pnl: buildPnl(pnlEntries, scope, loaded.range),
+    groups: groupByTaxLine(entries, scope, loaded.range),
+    tpt: tptReport(tptRows, scope, year),
+    payroll: payrollSummary(payrollDays, scope, year),
+    vendors: vendorTotals(payments, scope, year),
+    receipts: loaded.entries
+      .filter((row) => row.receiptName && locationIdsForScope(scope).includes(row.locationId as LocationId))
+      .map((row) => ({
+        id: row.id,
+        date: row.date,
+        locationId: row.locationId,
+        vendor: row.vendor ?? "",
+        name: row.receiptName ?? "receipt",
+        amount: money(row.amount),
+      })),
+  };
+}
+
+export async function receiptsForYear(scope: LocationScope, year: number) {
+  const range = yearRange(year);
+  const ids = locationIdsForScope(scope);
+  return prisma.ledgerEntry.findMany({
+    where: {
+      locationId: { in: ids },
+      date: { gte: range.start, lte: range.end },
+      receiptData: { not: null },
+    },
+    select: { id: true, date: true, locationId: true, vendor: true, receiptName: true, receiptMime: true, receiptData: true },
+  });
 }
 
 export async function readReceipt(id: string): Promise<{ mime: string; name: string; data: Buffer } | null> {
