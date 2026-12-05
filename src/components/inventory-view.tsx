@@ -1,5 +1,6 @@
 import { AlertCard } from "@/components/design/alert-card";
 import { InventoryCatalog, type InventoryChipSelection } from "@/components/inventory-catalog";
+import { InventoryPermissionsCard } from "@/components/inventory-permissions-card";
 import { SyncInventoryButton } from "@/components/sync-inventory-button";
 import { TopBar } from "@/components/top-bar";
 import { LocationDot } from "@/components/ui";
@@ -11,6 +12,7 @@ import {
   type InventoryPageData,
 } from "@/lib/team-inventory";
 import type { MappedInventorySummary } from "@/lib/team-inventory-mapper";
+import type { InventoryPermissionsResult } from "@/lib/team-inventory-permissions";
 
 export function InventoryScreen({
   data,
@@ -18,12 +20,14 @@ export function InventoryScreen({
   connected,
   chips,
   lang,
+  permissions,
 }: {
   data: InventoryPageData;
   scope: LocationScope;
   connected: boolean;
   chips: InventoryChipSelection;
   lang: Lang;
+  permissions: InventoryPermissionsResult;
 }) {
   const t = dict(lang).inventory;
   const singleBlock = scope === "all" ? null : data.blocks[0];
@@ -53,6 +57,7 @@ export function InventoryScreen({
             {data.lastError}
           </AlertCard>
         ) : null}
+        <InventoryPermissionsCard result={permissions} scope={scope} lang={lang} />
         {singleBlock?.hasSummary ? <InventoryActionAlert summary={singleBlock.summary} lang={lang} /> : null}
         <RecentAlerts blocks={data.blocks} lang={lang} />
         {data.blocks.map((block) => (
