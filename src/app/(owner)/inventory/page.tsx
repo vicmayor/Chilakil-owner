@@ -5,6 +5,7 @@ import { getLang } from "@/lib/lang";
 import type { InventoryChipSelection } from "@/components/inventory-catalog";
 import { getLocationScope } from "@/lib/scope";
 import { teamInventoryConfigured } from "@/lib/team-inventory-client";
+import { loadInventorySuggestions } from "@/lib/inventory-suggestion-load";
 import { loadInventoryPage } from "@/lib/team-inventory-load";
 import { refreshInventoryOnView } from "@/lib/team-inventory-sync";
 import { parseInventoryChip } from "@/lib/team-inventory";
@@ -22,12 +23,19 @@ export default async function InventoryPage({
 }) {
   const [params, scope, lang] = await Promise.all([searchParams, getLocationScope(), getLang()]);
   await refreshInventoryOnView();
-  const data = await loadInventoryPage(scope);
+  const [data, suggestions] = await Promise.all([loadInventoryPage(scope), loadInventorySuggestions(scope)]);
   const chips: InventoryChipSelection = {
     glendale: parseInventoryChip(params.glendale),
     avondale: parseInventoryChip(params.avondale),
   };
   return (
-    <InventoryScreen data={data} scope={scope} connected={teamInventoryConfigured()} chips={chips} lang={lang} />
+    <InventoryScreen
+      data={data}
+      scope={scope}
+      connected={teamInventoryConfigured()}
+      chips={chips}
+      lang={lang}
+      suggestions={suggestions}
+    />
   );
 }

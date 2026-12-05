@@ -42,6 +42,10 @@ before(async () => {
 });
 
 async function cleanup() {
+  await prisma.inventoryStatusEvent.deleteMany({});
+  await prisma.inventoryKnownBarcode.deleteMany({});
+  await prisma.inventoryEventCursor.deleteMany({});
+  await prisma.inventoryRunoutNotice.deleteMany({});
   await prisma.teamInventoryItem.deleteMany({});
   await prisma.teamInventorySummary.deleteMany({});
   await prisma.teamInventorySyncState.deleteMany({});
@@ -246,6 +250,109 @@ test("a fresh page-open pull skips Team and a timeout keeps the stored rows", as
   const state = await prisma.teamInventorySyncState.findUnique({ where: { id: "default" } });
   assert.ok(state?.lastError);
   assert.ok(state.lastSuccessAt);
+});
+
+test("a missing inventory-events endpoint still syncs and keeps a snapshot history", async () => {
+  await cleanup();
+  let eventCalls = 0;
+  const client: TeamInventoryClient = {
+    async fetchInventory() {
+      return richFixture;
+    },
+    async fetchEvents() {
+      eventCalls += 1;
+      throw new TeamInventoryApiError(404);
+    },
+  };
+  const result = await syncTeamInventory({ client, location: "all" });
+  assert.equal(result.ok, true);
+  assert.equal(eventCalls, 1);
+  assert.equal(await prisma.inventoryStatusEvent.count(), 6);
+  const cursors = await prisma.inventoryEventCursor.findMany();
+  assert.equal(cursors.length, 2);
+  assert.equal(cursors.every((row) => row.source === "missing"), true);
+  const avondale = await prisma.inventoryStatusEvent.findMany({ where: { locationId: "avondale" } });
+  const glendale = await prisma.inventoryStatusEvent.findMany({ where: { locationId: "glendale" } });
+  assert.equal(avondale.length, 2);
+  assert.equal(glendale.length, 4);
+});
+
+test("team inventory events are stored with the barcode and snapshots are not added", async () => {
+  await cleanup();
+  const client: TeamInventoryClient = {
+    async fetchInventory() {
+      return richFixture;
+    },
+    async fetchEvents() {
+      return {
+        events: [
+          {
+            product: "arroz",
+            location: "glendale",
+            action: "status_change",
+            statusBefore: "sufficient",
+            statusAfter: "low",
+            at: Date.parse("2026-12-01T16:00:00Z"),
+            actorLabel: "Ana",
+            hasPhoto: false,
+            barcode: "7501234567890",
+          },
+          {
+            product: "arroz",
+            location: "avondale",
+            action: "status_change",
+            statusBefore: "unreviewed",
+            statusAfter: "sufficient",
+            at: Date.parse("2026-12-02T16:00:00Z"),
+            actorLabel: null,
+            hasPhoto: true,
+            barcode: null,
+          },
+        ],
+      };
+    },
+  };
+  const result = await syncTeamInventory({ client, location: "all" });
+  assert.equal(result.ok, true);
+  const rows = await prisma.inventoryStatusEvent.findMany({ orderBy: { at: "asc" } });
+  assert.deepEqual(
+    rows.map((row) => [row.locationId, row.itemId, row.source, row.barcode, row.hasPhoto]),
+    [
+      ["glendale", "arroz", "team-event", "7501234567890", false],
+      ["avondale", "arroz", "team-event", null, true],
+    ],
+  );
+  const barcode = await prisma.inventoryKnownBarcode.findUnique({
+    where: { itemId_barcode: { itemId: "arroz", barcode: "7501234567890" } },
+  });
+  assert.equal(barcode?.seenCount, 1);
+  const glendaleCursor = await prisma.inventoryEventCursor.findUnique({ where: { locationId: "glendale" } });
+  assert.equal(glendaleCursor?.source, "team-events");
+  assert.equal(Number(glendaleCursor?.cursorMs), Date.parse("2026-12-01T16:00:00Z"));
+});
+
+test("a later sync records one status change and leaves the other location's history", async () => {
+  await cleanup();
+  await syncTeamInventory({ client: clientFor(richFixture), location: "all" });
+  assert.equal(await prisma.inventoryStatusEvent.count(), 6);
+  await syncTeamInventory({ client: clientFor(richFixture), location: "all" });
+  assert.equal(await prisma.inventoryStatusEvent.count(), 6);
+
+  const changed = structuredClone(richFixture);
+  const arroz = changed.locations[0].items.find((item) => item.id === "arroz");
+  assert.ok(arroz);
+  arroz.status = "low";
+  arroz.lastUpdatedAt = "2026-12-05T10:00:00-07:00";
+  await syncTeamInventory({ client: clientFor(changed), location: "glendale" });
+  const arrozEvents = await prisma.inventoryStatusEvent.findMany({
+    where: { locationId: "glendale", itemId: "arroz" },
+    orderBy: { at: "asc" },
+  });
+  assert.equal(arrozEvents.length, 2);
+  assert.equal(arrozEvents[1].statusBefore, "out");
+  assert.equal(arrozEvents[1].statusAfter, "low");
+  assert.equal(arrozEvents[1].source, "sync-snapshot");
+  assert.equal(await prisma.inventoryStatusEvent.count({ where: { locationId: "avondale" } }), 2);
 });
 
 test("inventory sync route requires a bearer token and stays disconnected without a team key", async () => {

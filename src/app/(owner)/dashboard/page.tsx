@@ -8,6 +8,8 @@ import { loadEmployeeHoursView } from "@/lib/employee-hours";
 import { loadInventoryWatch } from "@/lib/team-inventory-load";
 import { buildHomeSales, LABOR_TARGET, laborShare } from "@/lib/owner-views";
 import { localizeAlert } from "@/lib/alert-i18n";
+import { homeSuggestionRows } from "@/lib/inventory-suggestion-copy";
+import { loadInventorySuggestions } from "@/lib/inventory-suggestion-load";
 import { buildTeamNow } from "@/lib/team-now";
 import { phoenixToday, shiftIsoDate, BUSINESS_TZ } from "@/lib/dates";
 import { money, moneyExact, pct } from "@/lib/format";
@@ -77,7 +79,11 @@ export default async function DashboardPage() {
   ]);
   const home = buildHomeSales(records, ids, today);
   const date = home.date ?? today;
-  const [ops, alerts] = await Promise.all([getDashboardData(scope, date), getAlerts(scope, date)]);
+  const [ops, alerts, suggestions] = await Promise.all([
+    getDashboardData(scope, date),
+    getAlerts(scope, date),
+    loadInventorySuggestions(scope),
+  ]);
   const team = buildTeamNow(hoursView);
 
   const dayWord =
@@ -115,7 +121,10 @@ export default async function DashboardPage() {
       note: t.stock.note(row.out, row.low),
       href: "/inventory",
     })),
-    ...alerts.map((alert) => ({ alert, text: localizeAlert(lang, alert) })).map(({ alert, text }) => ({
+    ...alerts
+      .filter((alert) => alert.type !== "inventory_runout")
+      .map((alert) => ({ alert, text: localizeAlert(lang, alert) }))
+      .map(({ alert, text }) => ({
       key: alert.id,
       color: SEVERITY_COLOR[alert.severity] ?? "#D99A00",
       title: text.title,
@@ -309,11 +318,11 @@ export default async function DashboardPage() {
         ) : null}
 
         <SectionTitle>{t.home.toReview}</SectionTitle>
-        {reviewRows.length === 0 ? (
+        {reviewRows.length === 0 && homeSuggestionRows(suggestions.locations, lang).length === 0 ? (
           <EmptyCard title={t.home.nothingToReview} />
         ) : (
           <ListCard>
-            {reviewRows.slice(0, 6).map((row, index) => (
+            {[...homeSuggestionRows(suggestions.locations, lang), ...reviewRows.slice(0, 4)].map((row, index) => (
               <ListRow
                 key={row.key}
                 index={index}

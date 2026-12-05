@@ -25,6 +25,19 @@ test("catering and DoorDash alerts are translated", () => {
   );
 });
 
+test("a run-out alert is shown in the chosen language", () => {
+  const alert = {
+    type: "inventory_runout",
+    title: "Tortilla chips runs out in ~4 days",
+    body: JSON.stringify({
+      es: { title: "Totopos se va a acabar en ~4 días", body: "Cada ~6 días." },
+      en: { title: "Tortilla chips runs out in ~4 days", body: "About every 6 days." },
+    }),
+  };
+  assert.equal(localizeAlert("es", alert).title, "Totopos se va a acabar en ~4 días");
+  assert.equal(localizeAlert("en", alert).body, "About every 6 days.");
+});
+
 test("unknown alerts are shown as stored", () => {
   const custom = { type: "other", title: "Custom", body: "As stored" };
   assert.deepEqual(localizeAlert("es", custom), { title: "Custom", body: "As stored" });

@@ -4,6 +4,8 @@ export type TeamInventoryLocationQuery = TeamHoursLocationQuery;
 
 export type TeamInventoryClient = {
   fetchInventory(location: TeamInventoryLocationQuery): Promise<unknown>;
+  /** Optional until Team ships GET /api/v1/inventory-events. A 404 falls back to sync snapshots. */
+  fetchEvents?(location: TeamInventoryLocationQuery, sinceMs: number): Promise<unknown>;
 };
 
 type TeamInventoryEnv = {
@@ -51,6 +53,22 @@ export function createTeamInventoryClient(
     async fetchInventory(location) {
       const url = new URL(`${baseUrl}/api/v1/inventory`);
       url.searchParams.set("location", location);
+      const response = await fetchImpl(url, {
+        method: "GET",
+        headers: {
+          accept: "application/json",
+          authorization: `Bearer ${token}`,
+        },
+        cache: "no-store",
+        signal: AbortSignal.timeout(timeoutMs),
+      });
+      if (!response.ok) throw new TeamInventoryApiError(response.status);
+      return response.json() as Promise<unknown>;
+    },
+    async fetchEvents(location, sinceMs) {
+      const url = new URL(`${baseUrl}/api/v1/inventory-events`);
+      url.searchParams.set("location", location);
+      url.searchParams.set("since", String(Math.max(0, Math.trunc(sinceMs))));
       const response = await fetchImpl(url, {
         method: "GET",
         headers: {

@@ -372,6 +372,90 @@ const extraEs = {
       Snacks: "Botanas",
       "Containers & supplies": "Envases y suministros",
     },
+    suggestions: {
+      heading: "Sugerencias",
+      separate: "Glendale y Avondale se calculan por separado. Todos no junta una sola predicción.",
+      historyEvents: "Historial de los eventos de Team.",
+      historySnapshots: "Team todavía no publica eventos. El historial son los cambios vistos en cada sincronización.",
+      historyNone: "Todavía no hay historial. La próxima sincronización empieza a guardarlo.",
+      readOnly: "Solo lectura. Esto no compra ni cambia el inventario en Team.",
+      runout: (name: string, days: number) =>
+        days === 0
+          ? `${name} se va a acabar hoy`
+          : days === 1
+            ? `${name} se va a acabar en ~1 día`
+            : `${name} se va a acabar en ~${days} días`,
+      runningLow: (name: string, days: number) =>
+        days === 0
+          ? `${name} puede quedar poco hoy`
+          : days === 1
+            ? `${name} va a quedar poco en ~1 día`
+            : `${name} va a quedar poco en ~${days} días`,
+      confidence: {
+        none: "Sin estimar",
+        low: "Confianza baja",
+        medium: "Confianza media",
+        high: "Confianza alta",
+      },
+      alreadyLow: "Ya queda poco.",
+      untilOutUnknown: "Todavía no se puede estimar cuándo se agota.",
+      untilLowUnknown: "No hay un paso de «queda poco» en el historial, así que esto va directo hasta agotarse.",
+      insufficientCount: (n: number) =>
+        n === 1
+          ? "1 producto todavía no tiene suficiente historial."
+          : `${n} productos todavía no tienen suficiente historial.`,
+      insufficientMore: "Hacen falta al menos dos ciclos completos. No hay un número inventado.",
+      whySufficient: (n: number, days: number) => `Pasó de suficiente a queda poco ${n} veces, cada ~${days} días.`,
+      whyLow: (n: number, days: number) => `De queda poco a agotado, ${n} veces, cada ~${days} días.`,
+      whyRestock: (n: number, days: number) => `Se reabastece en promedio cada ~${days} días (${n} veces).`,
+      whyRestockOnce: (days: number) => `Entre los dos últimos reabastecimientos pasaron ~${days} días.`,
+      whyInStatus: (status: string, days: number) => `Lleva ~${days} días en «${status}».`,
+      whySalesUp: "Las ventas recientes de este producto van más rápido que su promedio.",
+      whySalesDown: "Las ventas recientes de este producto van más lento que su promedio.",
+      whySalesFlat: "Las ventas recientes van parejas a su promedio.",
+      whyNoSales: "Sin ventas por producto. La estimación usa solo los cambios de estado.",
+      whySalesThin: "Hay ventas por producto, pero todavía no cubren una semana. No ajusté el ritmo.",
+      lastChanges: "Últimos cambios",
+      lastChange: (from: string, to: string, when: string) => `${from} → ${to} · ${when}`,
+      lastMarked: (to: string, when: string) => `Marcado ${to} · ${when}`,
+      anomalies: "Señales raras",
+      anomalySkip: (name: string) => `${name} pasó de suficiente a agotado sin marcar queda poco.`,
+      anomalyFlip: (name: string) => `El estado de ${name} fue y volvió varias veces en menos de 48 horas.`,
+      anomalyOutAfter: (name: string) => `${name} se marcó agotado justo después de una compra o un envío.`,
+      anomalyLocation: (place: string) => `${place} no tiene una revisión de inventario desde hace 2 días o más.`,
+      anomalyStale: (name: string) => `${name} sigue sin revisar, y otros productos de este local sí se revisaron.`,
+      anomalyBarcode: (name: string, barcode: string, other: string) =>
+        `El código ${barcode} se registró en ${name}, pero ya corresponde a ${other}.`,
+      comingSoon: "Próximamente",
+      reorderTitle: "Cantidad a pedir",
+      reorderBody:
+        "Para decir cuánto pedir hacen falta existencias contadas, la fecha en que llega el pedido y cuánto se usa entre entregas. Team guarda el estado (suficiente, queda poco, agotado) y a veces una cantidad, pero hoy manda el par, el mínimo y el costo en blanco, y no guarda la vida de anaquel.",
+      spoilageTitle: "Merma y úsalo primero",
+      spoilageBody:
+        "Para decir qué se echa a perder primero hace falta la vida de anaquel de cada producto, la fecha en que llegó y cuánto hay contado. Team no registra la vida de anaquel.",
+      salesTitle: "Ventas por producto",
+      salesBody:
+        "Las ventas diarias de Square no traen el platillo. Con el permiso ORDERS_READ se leen los pedidos de cada local y se relacionan aquí. Glendale y Avondale no se suman.",
+      salesMissing:
+        "Falta el token de Square ya previsto: SQUARE_GLENDALE_ACCESS_TOKEN y SQUARE_GLENDALE_LOCATION_ID, o los de Avondale. No hace falta un secreto nuevo.",
+      salesScope: "Permiso de Square: ORDERS_READ. Solo lectura.",
+      mapLabel: "Relacionar un platillo",
+      mapSquare: "Nombre en Square",
+      mapItem: "Producto de inventario",
+      mapUnits: "Cuánto usa cada venta",
+      mapSave: "Guardar relación",
+      mapDelete: "Quitar",
+      mapExample: "Ejemplo: chilaquiles usa totopos, huevo y crema.",
+      mapEmpty: "Todavía no hay relaciones.",
+      unmapped: "Vendidos sin relacionar",
+      mapSaved: "Relación guardada.",
+      mapInvalid: "Revisa el nombre, el producto y la cantidad.",
+      syncSales: "Actualizar ventas por producto",
+      syncingSales: "Actualizando…",
+      salesSynced: "Ventas por producto actualizadas.",
+      salesFailed: "No se pudieron leer los pedidos de Square.",
+      choose: "Elige un producto",
+    },
   },
   menu: {
     meta: "Menú y recetas",
@@ -807,6 +891,83 @@ const extraEn: Extra = {
       "Coffee & add-ins": "Coffee & add-ins",
       Snacks: "Snacks",
       "Containers & supplies": "Containers & supplies",
+    },
+    suggestions: {
+      heading: "Suggestions",
+      separate: "Glendale and Avondale are calculated apart. All does not fold them into one prediction.",
+      historyEvents: "History comes from Team events.",
+      historySnapshots: "Team is not publishing events yet. History is the changes seen on each sync.",
+      historyNone: "No history yet. The next sync starts saving it.",
+      readOnly: "Read-only. This does not purchase or change inventory in Team.",
+      runout: (name, days) =>
+        days === 0 ? `${name} runs out today` : days === 1 ? `${name} runs out in ~1 day` : `${name} runs out in ~${days} days`,
+      runningLow: (name, days) =>
+        days === 0
+          ? `${name} may run low today`
+          : days === 1
+            ? `${name} runs low in ~1 day`
+            : `${name} runs low in ~${days} days`,
+      confidence: {
+        none: "Not enough to estimate",
+        low: "Low confidence",
+        medium: "Medium confidence",
+        high: "High confidence",
+      },
+      alreadyLow: "Already running low.",
+      untilOutUnknown: "Not enough history yet to estimate when it runs out.",
+      untilLowUnknown: "History has no low step, so this estimates straight through to out.",
+      insufficientCount: (n) =>
+        n === 1 ? "1 product still does not have enough history." : `${n} products still do not have enough history.`,
+      insufficientMore: "At least two full cycles are needed. There is no made-up number.",
+      whySufficient: (n, days) => `Went from sufficient to low ${n} times, about every ${days} days.`,
+      whyLow: (n, days) => `Went from low to out ${n} times, about every ${days} days.`,
+      whyRestock: (n, days) => `Restocked about every ${days} days (${n} times).`,
+      whyRestockOnce: (days) => `About ${days} days passed between the last two restocks.`,
+      whyInStatus: (status, days) => `About ${days} days in “${status}”.`,
+      whySalesUp: "Recent sales of this product are faster than its average.",
+      whySalesDown: "Recent sales of this product are slower than its average.",
+      whySalesFlat: "Recent sales are about even with its average.",
+      whyNoSales: "No item-level sales. The estimate uses status changes only.",
+      whySalesThin: "Item sales exist, but not for a full week yet. The pace was not adjusted.",
+      lastChanges: "Recent changes",
+      lastChange: (from, to, when) => `${from} → ${to} · ${when}`,
+      lastMarked: (to, when) => `Marked ${to} · ${when}`,
+      anomalies: "Unusual signals",
+      anomalySkip: (name) => `${name} went from sufficient to out with no low step.`,
+      anomalyFlip: (name) => `${name} flipped status back and forth several times in under 48 hours.`,
+      anomalyOutAfter: (name) => `${name} was marked out right after a purchase or shipment.`,
+      anomalyLocation: (place) => `${place} has no inventory review for 2 days or more.`,
+      anomalyStale: (name) => `${name} is still unreviewed while other products at this location were reviewed.`,
+      anomalyBarcode: (name, barcode, other) => `Barcode ${barcode} was logged on ${name}, but it already belongs to ${other}.`,
+      comingSoon: "Coming soon",
+      reorderTitle: "Reorder quantity",
+      reorderBody:
+        "A reorder quantity needs counted stock, the date a delivery arrives, and how much is used between deliveries. Team stores status (sufficient, low, out) and sometimes a quantity, but par, minimum, and cost still come through blank, and shelf life is not recorded.",
+      spoilageTitle: "Spoilage and use first",
+      spoilageBody:
+        "Use-first needs each product’s shelf life, the date it arrived, and a counted quantity on hand. Team does not record shelf life.",
+      salesTitle: "Sales by item",
+      salesBody:
+        "Square’s daily sales do not include the dish. With the ORDERS_READ scope, each location’s orders are read and linked here. Glendale and Avondale are not added together.",
+      salesMissing:
+        "The existing Square token is missing: SQUARE_GLENDALE_ACCESS_TOKEN and SQUARE_GLENDALE_LOCATION_ID, or the Avondale pair. No new secret is required.",
+      salesScope: "Square scope: ORDERS_READ. Read-only.",
+      mapLabel: "Link a menu item",
+      mapSquare: "Name on Square",
+      mapItem: "Inventory product",
+      mapUnits: "Used per sale",
+      mapSave: "Save link",
+      mapDelete: "Remove",
+      mapExample: "Example: chilaquiles use tortilla chips, eggs, and crema.",
+      mapEmpty: "No links yet.",
+      unmapped: "Sold, not linked",
+      mapSaved: "Link saved.",
+      mapInvalid: "Check the name, the product, and the amount.",
+      syncSales: "Update item sales",
+      syncingSales: "Updating…",
+      salesSynced: "Item sales updated.",
+      salesFailed: "Could not read Square orders.",
+      choose: "Choose a product",
     },
   },
   menu: {
